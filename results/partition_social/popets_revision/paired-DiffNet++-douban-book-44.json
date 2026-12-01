@@ -1,0 +1,54 @@
+{
+  "backbone": "DiffNet++",
+  "dataset": "douban-book",
+  "seed": 44,
+  "mode": "paired",
+  "split_hash": "6813dcc42e5f7945656b0818f06376f83de199966d77556fab2dae9638c812f4",
+  "social_hash": "c7f0749af7776307ec9be8dcf12df68e295b7c5a6aa19a6c1294fb69d942bf05",
+  "deletion_hash": "dd1db51736d39b73ce3698dd34d7f6ee0abbe19f57b0a71c5362db383e501898",
+  "host": "server-2",
+  "torch_version": "2.15.0+cu132",
+  "gpu": "NVIDIA H100 NVL",
+  "visible_devices": "0",
+  "retrain": {
+    "seconds": 50.75354353711009,
+    "scorer_seconds": 3.0982074290513992,
+    "utility": {
+      "precision@10": 0.11590263307444289,
+      "recall@10": 0.1434940658040132,
+      "map@10": 0.09964082986439067,
+      "ndcg@10": 0.175428792339705,
+      "precision@20": 0.0862994885394907,
+      "recall@20": 0.19793094813577553,
+      "map@20": 0.09310819606349932,
+      "ndcg@20": 0.1818810783039493,
+      "evaluated_users": 10558
+    },
+    "native": {
+      "precision@10": 0.04566205720780667,
+      "recall@10": 0.0544703770468325,
+      "map@10": 0.028784055113313868,
+      "ndcg@10": 0.06339624077416622,
+      "precision@20": 0.03765391172570814,
+      "recall@20": 0.08737187977958162,
+      "map@20": 0.02703652705757911,
+      "ndcg@20": 0.07031610097495346,
+      "evaluated_users": 10558
+    }
+  },
+  "sorecremover": {
+    "seconds": 46.49969496577978,
+    "refit_seconds": 42.19062526524067,
+    "utility": {
+      "precision@10": 0.11489865504830388,
+      "recall@10": 0.14154541316424096,
+      "map@10": 0.09844013338586681,
+      "ndcg@10": 0.17365291025435395,
+      "precision@20": 0.08558439098314016,
+      "recall@20": 0.19580931228025886,
+      "map@20": 0.09204431231771527,
+      "ndcg@20": 0.18018338740767909,
+      "evaluated_users": 10558
+    }
+  }
+}

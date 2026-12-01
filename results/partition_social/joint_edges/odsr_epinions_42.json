@@ -1,0 +1,385 @@
+{
+  "backbone": "ODSR",
+  "dataset": "epinions",
+  "seed": 42,
+  "fraction": 0.01,
+  "shards": 10,
+  "epochs": 30,
+  "aggregation_epochs": 10,
+  "validation_every": 2,
+  "split_hash": "86ed2df5c4396fc5226183403f3291485dd1ed70303687c730b594053b5c3ca4",
+  "deleted_users": 182,
+  "deletion_hash": "f6cb0d3773ed017fdd153ae7aaa5f2bcfd46469c3da957647fc1f5194a089f17",
+  "social_hash": "a66c09bf01454c3ea4489961a013f137e9548f9d3f0fa5db88eeb94641807db4",
+  "gpu": "NVIDIA H100 NVL",
+  "device": "cuda:1",
+  "shard_devices": [],
+  "source_sha256": "20b8eebf366f2e9152c586c94235bd5a99f0d29d9eadb2917d2e165325eb405e",
+  "completion": "complete",
+  "methods": {
+    "sorecremover_joint_edges": {
+      "utility": {
+        "precision@10": 0.007205683355886184,
+        "recall@10": 0.024643775195563402,
+        "map@10": 0.008640259675074861,
+        "ndcg@10": 0.015874255894351433,
+        "precision@20": 0.006512178619756211,
+        "recall@20": 0.04216840119785546,
+        "map@20": 0.009802609029596041,
+        "ndcg@20": 0.021487484065496453,
+        "evaluated_users": 17736
+      },
+      "partition_seconds": 6.620247548999032,
+      "original_setup_seconds": 104.44869675900554,
+      "update_seconds": 95.09973149199504,
+      "test_seconds": 3.618701446976047,
+      "peak_gpu_bytes": 888342016,
+      "affected_shards": 10,
+      "shard_users": [
+        8259,
+        7216,
+        7208,
+        8895,
+        7681,
+        7088,
+        6628,
+        7461,
+        8402,
+        7060
+      ],
+      "original_training": [
+        {
+          "shard": 0,
+          "users": 8259,
+          "epochs": 30,
+          "best_epoch": 16,
+          "optimizer_steps": 300,
+          "best_validation_recall_at_20": 0.009832280726998523,
+          "stopped_on_patience": false
+        },
+        {
+          "shard": 1,
+          "users": 7216,
+          "epochs": 30,
+          "best_epoch": 18,
+          "optimizer_steps": 300,
+          "best_validation_recall_at_20": 0.026918608930549575,
+          "stopped_on_patience": false
+        },
+        {
+          "shard": 2,
+          "users": 7208,
+          "epochs": 30,
+          "best_epoch": 14,
+          "optimizer_steps": 510,
+          "best_validation_recall_at_20": 0.015542833240413697,
+          "stopped_on_patience": false
+        },
+        {
+          "shard": 3,
+          "users": 8895,
+          "epochs": 30,
+          "best_epoch": 18,
+          "optimizer_steps": 330,
+          "best_validation_recall_at_20": 0.01307584786580713,
+          "stopped_on_patience": false
+        },
+        {
+          "shard": 4,
+          "users": 7681,
+          "epochs": 30,
+          "best_epoch": 20,
+          "optimizer_steps": 300,
+          "best_validation_recall_at_20": 0.01883860399116987,
+          "stopped_on_patience": false
+        },
+        {
+          "shard": 5,
+          "users": 7088,
+          "epochs": 30,
+          "best_epoch": 18,
+          "optimizer_steps": 420,
+          "best_validation_recall_at_20": 0.02047832455610233,
+          "stopped_on_patience": false
+        },
+        {
+          "shard": 6,
+          "users": 6628,
+          "epochs": 30,
+          "best_epoch": 12,
+          "optimizer_steps": 360,
+          "best_validation_recall_at_20": 0.022565706586407223,
+          "stopped_on_patience": false
+        },
+        {
+          "shard": 7,
+          "users": 7461,
+          "epochs": 30,
+          "best_epoch": 26,
+          "optimizer_steps": 330,
+          "best_validation_recall_at_20": 0.014098621713009409,
+          "stopped_on_patience": false
+        },
+        {
+          "shard": 8,
+          "users": 8402,
+          "epochs": 30,
+          "best_epoch": 26,
+          "optimizer_steps": 540,
+          "best_validation_recall_at_20": 0.01220317804477311,
+          "stopped_on_patience": false
+        },
+        {
+          "shard": 9,
+          "users": 7060,
+          "epochs": 30,
+          "best_epoch": 16,
+          "optimizer_steps": 330,
+          "best_validation_recall_at_20": 0.017992545090910115,
+          "stopped_on_patience": false
+        }
+      ],
+      "update_training": [
+        {
+          "shard": 0,
+          "users": 8159,
+          "epochs": 30,
+          "best_epoch": 26,
+          "optimizer_steps": 300,
+          "best_validation_recall_at_20": 0.009105866250375494,
+          "stopped_on_patience": false
+        },
+        {
+          "shard": 1,
+          "users": 7125,
+          "epochs": 30,
+          "best_epoch": 22,
+          "optimizer_steps": 300,
+          "best_validation_recall_at_20": 0.026424014017328253,
+          "stopped_on_patience": false
+        },
+        {
+          "shard": 2,
+          "users": 7111,
+          "epochs": 28,
+          "best_epoch": 8,
+          "optimizer_steps": 448,
+          "best_validation_recall_at_20": 0.015609928892018395,
+          "stopped_on_patience": true
+        },
+        {
+          "shard": 3,
+          "users": 8808,
+          "epochs": 30,
+          "best_epoch": 30,
+          "optimizer_steps": 330,
+          "best_validation_recall_at_20": 0.013072860916753954,
+          "stopped_on_patience": false
+        },
+        {
+          "shard": 4,
+          "users": 7590,
+          "epochs": 30,
+          "best_epoch": 16,
+          "optimizer_steps": 300,
+          "best_validation_recall_at_20": 0.018470303102166005,
+          "stopped_on_patience": false
+        },
+        {
+          "shard": 5,
+          "users": 7006,
+          "epochs": 30,
+          "best_epoch": 14,
+          "optimizer_steps": 420,
+          "best_validation_recall_at_20": 0.020432932380166677,
+          "stopped_on_patience": false
+        },
+        {
+          "shard": 6,
+          "users": 6555,
+          "epochs": 30,
+          "best_epoch": 18,
+          "optimizer_steps": 360,
+          "best_validation_recall_at_20": 0.0225508810258327,
+          "stopped_on_patience": false
+        },
+        {
+          "shard": 7,
+          "users": 7373,
+          "epochs": 30,
+          "best_epoch": 20,
+          "optimizer_steps": 330,
+          "best_validation_recall_at_20": 0.014190118464180017,
+          "stopped_on_patience": false
+        },
+        {
+          "shard": 8,
+          "users": 8293,
+          "epochs": 30,
+          "best_epoch": 22,
+          "optimizer_steps": 540,
+          "best_validation_recall_at_20": 0.01192217029460797,
+          "stopped_on_patience": false
+        },
+        {
+          "shard": 9,
+          "users": 6907,
+          "epochs": 30,
+          "best_epoch": 14,
+          "optimizer_steps": 330,
+          "best_validation_recall_at_20": 0.019111205205088577,
+          "stopped_on_patience": false
+        }
+      ],
+      "shard_interactions": [
+        20009,
+        20114,
+        32889,
+        21097,
+        19416,
+        27562,
+        24527,
+        21444,
+        36547,
+        22095
+      ],
+      "shard_social_edges": [
+        58324,
+        35470,
+        73502,
+        61452,
+        42622,
+        65810,
+        65768,
+        47806,
+        104390,
+        39960
+      ],
+      "method_config": {
+        "partitioner": "preference-based owner shards with jointly assigned incident social pairs",
+        "aggregation": "validation-calibrated shard scores, retained SVD and retained diffusion"
+      },
+      "calibration": {
+        "svd_rank": 128,
+        "calibration_users": 2048,
+        "component_weights": {
+          "shards": 0.5,
+          "svd": 0.5,
+          "diffusion": 0.0
+        },
+        "validation_recall_at_20": [
+          {
+            "weights": [
+              1.0,
+              0.0,
+              0.0
+            ],
+            "recall": 0.03636183965773809
+          },
+          {
+            "weights": [
+              0.0,
+              1.0,
+              0.0
+            ],
+            "recall": 0.03397433319331736
+          },
+          {
+            "weights": [
+              0.0,
+              0.0,
+              1.0
+            ],
+            "recall": 0.011942404654806997
+          },
+          {
+            "weights": [
+              0.5,
+              0.5,
+              0.0
+            ],
+            "recall": 0.04396230010638615
+          },
+          {
+            "weights": [
+              0.5,
+              0.0,
+              0.5
+            ],
+            "recall": 0.03245115073728356
+          },
+          {
+            "weights": [
+              0.2,
+              0.4,
+              0.4
+            ],
+            "recall": 0.043943989559511155
+          },
+          {
+            "weights": [
+              0.0,
+              0.5,
+              0.5
+            ],
+            "recall": 0.032074105328734025
+          },
+          {
+            "weights": [
+              0.1,
+              0.2,
+              0.7
+            ],
+            "recall": 0.03036426619585226
+          },
+          {
+            "weights": [
+              0.1,
+              0.7,
+              0.2
+            ],
+            "recall": 0.03948784230790069
+          }
+        ]
+      },
+      "aggregation_controls": {
+        "shards_only": {
+          "weights": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "utility": {
+            "precision@10": 0.00594835363103284,
+            "recall@10": 0.02197999137869257,
+            "map@10": 0.007767998995840332,
+            "ndcg@10": 0.014035603078374386,
+            "precision@20": 0.005164636896707111,
+            "recall@20": 0.03625318682642103,
+            "map@20": 0.008694301341896684,
+            "ndcg@20": 0.018533131901425765,
+            "evaluated_users": 17736
+          }
+        },
+        "graph_only": {
+          "weights": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "utility": {
+            "precision@10": 0.00735227785295429,
+            "recall@10": 0.021782318113833663,
+            "map@10": 0.008512194247823075,
+            "ndcg@10": 0.01571662073025056,
+            "precision@20": 0.005922981506540187,
+            "recall@20": 0.03449164558675235,
+            "map@20": 0.009164132348716053,
+            "ndcg@20": 0.019482564075711886,
+            "evaluated_users": 17736
+          }
+        }
+      }
+    }
+  }
+}

@@ -2,6 +2,9 @@
 import argparse
 import hashlib
 import math
+import multiprocessing
+from concurrent.futures import ProcessPoolExecutor
+from contextlib import ExitStack
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -17,19 +20,19 @@ from torch import nn
 from torch.nn import functional as F
 
 from partition_odsr import ODSR, ROOT, atomic_json, digest, evaluate, graph, load_data
-from partition_odsr import loss_terms, negatives, seed_everything
-from social_unlearning.recflow import RecFlow
+from partition_odsr import loss_terms, negatives, observed_batch_indices, seed_everything
 from social_unlearning.diffnet_plus import DiffNetPlus, make_graph, training_examples, user_batch
 
 
-METHODS = ('receraser_social', 'ultrare_social', 'grapheraser_social', 'guide_social', 'eemu_partition', 'sorecremover_partition')
+PARTITION_DIFFUSION_METHOD = 'sorecremover_partition_diffusion'
+PARTITION_RIDGE_METHOD = 'sorecremover_partition_ridge'
+OWNER_DIFFUSION_METHODS = (PARTITION_DIFFUSION_METHOD, PARTITION_RIDGE_METHOD)
+JOINT_EDGE_METHOD = 'sorecremover_joint_edges'
+EDGE_METHODS = ('eemu_partition', JOINT_EDGE_METHOD)
+BASELINES = ('receraser_social', 'ultrare_social', 'grapheraser_social', 'guide_social', 'eemu_partition')
+METHODS = ('retrain', *BASELINES, *OWNER_DIFFUSION_METHODS, JOINT_EDGE_METHOD)
 SOCIAL_WEIGHT = 0.5
 LOCAL_SUPPORT_PRIOR = 4.0
-MOE_METHOD = 'sorecremover_moe'
-GRAPH_MOE_METHOD = 'sorecremover_graph_moe'
-MOE_OWNER_PRIOR = 0.8
-MOE_KL_WEIGHT = 0.01
-GRAPH_MOE_LOAD_WEIGHT = 0.002
 
 
 def capacity_assignment(scores, capacities):
@@ -135,18 +138,7 @@ def guide_weights(adjacency, parts, active, seed):
     return np.asarray(scores) / sum(scores)
 
 
-def workload_balanced_assignment(scores, workload_order, shards):
-    """Preserve quotas within narrow bands of estimated training work."""
-    owner = np.empty(len(scores), dtype=np.int64)
-    width = 64 * shards
-    for start in range(0, len(scores), width):
-        rows = workload_order[start:start + width]
-        capacity = np.bincount(np.arange(len(rows)) % shards, minlength=shards)
-        owner[rows] = capacity_assignment(scores[rows], capacity)
-    return owner
-
-
-def partition(raw, method, shards, seed, features=None, ablation=None):
+def partition(raw, method, shards, seed, features=None):
     rng = np.random.default_rng(seed)
     if method == 'grapheraser_social':
         # Sparse, capacity-constrained label propagation on the social relation.
@@ -175,8 +167,7 @@ def partition(raw, method, shards, seed, features=None, ablation=None):
 
     cap = np.bincount(np.arange(raw.U) % shards, minlength=shards)
     social = None
-    workload_order = None
-    if method in ('sorecremover_partition', MOE_METHOD, GRAPH_MOE_METHOD):
+    if method in OWNER_DIFFUSION_METHODS:
         # Compare user preferences and the preferences exposed by social neighbors.
         edges = raw.social
         adjacency = sp.csr_matrix((np.ones(len(edges)), edges.T), shape=(raw.U, raw.U))
@@ -185,13 +176,6 @@ def partition(raw, method, shards, seed, features=None, ablation=None):
         preferences = normalize(features)
         context = normalize(social @ preferences)
         views = [preferences, math.sqrt(SOCIAL_WEIGHT) * context]
-        if method == GRAPH_MOE_METHOD:
-            if ablation != 'one_hop_partition':
-                views.append(.5 * normalize(social @ (social @ preferences)))
-            if ablation != 'user_balance_only':
-                interaction_count = np.bincount(raw.train[:, 0], minlength=raw.U)
-                social_degree = np.asarray(adjacency.sum(axis=1)).ravel()
-                workload_order = np.argsort(interaction_count + social_degree, kind='stable')
         features = np.concatenate(views, axis=1)
     centers = features[rng.choice(raw.U, shards, replace=False)]
     owner = None
@@ -202,7 +186,7 @@ def partition(raw, method, shards, seed, features=None, ablation=None):
             neighbor_share = social @ np.eye(shards)[owner]
             cost += SOCIAL_WEIGHT * (neighbor_share.max(axis=1, keepdims=True) - neighbor_share)
         scores = -cost
-        if method in ('ultrare_social', 'sorecremover_partition', MOE_METHOD, GRAPH_MOE_METHOD):
+        if method in ('ultrare_social', *OWNER_DIFFUSION_METHODS):
             # Entropic transport with prescribed uniform user mass and shard capacity.
             scale = max(float(np.median(cost)) * 0.1, 1e-6)
             kernel = np.exp(-cost / scale).clip(min=1e-20)
@@ -211,8 +195,7 @@ def partition(raw, method, shards, seed, features=None, ablation=None):
                 row = 1 / (kernel @ column)
                 column = cap / (kernel.T @ row)
             scores = row[:, None] * kernel * column
-        updated = (capacity_assignment(scores, cap) if workload_order is None
-                   else workload_balanced_assignment(scores, workload_order, shards))
+        updated = capacity_assignment(scores, cap)
         if np.array_equal(owner, updated):
             break
         owner = updated
@@ -239,6 +222,24 @@ def eemu_edge_shards(raw, shards, seed):
         **vars(raw),
         'train': raw.train[assignments == shard],
         'social': raw.social[social_assignments[pair_mapping] == shard],
+    }) for shard in range(shards)]
+
+
+def joint_edge_shards(raw, shards, seed):
+    """Keep each social pair beside one endpoint's preference history."""
+    interactions = sp.csr_matrix((np.ones(len(raw.train)), raw.train.T), shape=(raw.U, raw.I))
+    features = TruncatedSVD(n_components=min(32, raw.I - 1), random_state=seed).fit_transform(interactions)
+    homes = partition(raw, PARTITION_RIDGE_METHOD, shards, seed, features)
+    pairs, inverse = np.unique(np.sort(raw.social, axis=1), axis=0, return_inverse=True)
+    left, right = np.sort(homes[pairs], axis=1).T
+    social_owner = left.copy()
+    for first in range(shards):
+        for second in range(first + 1, shards):
+            crossing = np.flatnonzero((left == first) & (right == second))
+            social_owner[crossing[1::2]] = second
+    return [SimpleNamespace(**{
+        **vars(raw), 'train': raw.train[homes[raw.train[:, 0]] == shard],
+        'social': raw.social[social_owner[inverse] == shard],
     }) for shard in range(shards)]
 
 
@@ -278,9 +279,91 @@ def diffnet_batches(data, rng, batch_size, device):
         yield user_batch(examples, order[start:start + batch_size], device)
 
 
+class ODSRItemPropagation(ODSR):
+    """Compute only the item rows of ODSR's bipartite propagation."""
+    def __init__(self, data, cfg, device):
+        super().__init__(data, cfg, device)
+        adjacency = self.sparse_norm_adj
+        indices = adjacency.indices()
+        item_rows = indices[0] >= self.user_num
+        item_indices = indices[:, item_rows].clone()
+        item_indices[0] -= self.user_num
+        self.item_from_users = torch.sparse_coo_tensor(
+            item_indices, adjacency.values()[item_rows], (self.item_num, self.user_num),
+            is_coalesced=True,
+        )
+        del self.sparse_norm_adj
+
+    def forward(self, current_ssl_mode=None):
+        h_u, h_i = self.embedding_dict['user_emb'], self.embedding_dict['item_emb']
+        social_state = h_u.clone()
+        user_layers, item_layers = [h_u], [h_i]
+        for layer in self.layers:
+            next_i = torch.sparse.mm(self.item_from_users, h_u)
+            h_u, social_state, _ = layer(
+                h_i, social_state, self.adj_ui, self.adj_uu, current_ssl_mode, self.eps)
+            h_i = next_i
+            user_layers.append(h_u)
+            item_layers.append(h_i)
+        pooling = F.softmax(self.alphas, dim=0).view(1, -1, 1)
+        return ((torch.stack(user_layers, dim=1) * pooling).sum(dim=1),
+                (torch.stack(item_layers, dim=1) * pooling).sum(dim=1))
+
+
+def cached_diffnet_batches(data, rng, batch_size, device, positives):
+    examples = {}
+    for user, pos in positives:
+        if len(pos) == data.item_num:
+            raise ValueError('User has no negative items')
+        neg = rng.integers(data.item_num, size=len(pos) * 8)
+        invalid = pos[np.minimum(np.searchsorted(pos, neg), len(pos) - 1)] == neg
+        while invalid.any():
+            neg[invalid] = rng.integers(data.item_num, size=int(invalid.sum()))
+            invalid = pos[np.minimum(np.searchsorted(pos, neg), len(pos) - 1)] == neg
+        neg = np.unique(neg)
+        labels = np.empty(len(pos) + len(neg), dtype=np.float32)
+        labels[:len(pos)] = 1
+        labels[len(pos):] = 0
+        examples[user] = np.concatenate((pos, neg)), labels
+    order = rng.permutation(sorted(examples))
+    for start in range(0, len(order), batch_size):
+        yield user_batch(examples, order[start:start + batch_size], device)
+
+
+class ShardValidation:
+    """Reuse checkpoint-validation candidates and masks throughout a fit."""
+    def __init__(self, data, device):
+        truth = {}
+        for user, item in data.val:
+            truth.setdefault(int(user), set()).add(int(item))
+        users = list(truth)
+        self.k = min(20, data.item_num)
+        self.count = len(users)
+        self.batches = []
+        for start in range(0, len(users), 128):
+            batch = users[start:start + 128]
+            rows, items = torch.as_tensor(observed_batch_indices(data.positives, batch), device=device)
+            self.batches.append((torch.as_tensor(batch, device=device), rows, items,
+                                 [truth[u] for u in batch]))
+
+    @torch.no_grad()
+    def __call__(self, model):
+        model.eval()
+        users, items = model()
+        hits = 0.
+        for user_ids, mask_rows, mask_items, truth in self.batches:
+            scores = users[user_ids] @ items.T
+            scores[mask_rows, mask_items] = -torch.inf
+            tops = scores.topk(self.k, dim=1).indices.cpu().numpy()
+            for top, positives in zip(tops, truth):
+                hits += sum(i in positives for i in top) / len(positives)
+        return hits / max(self.count, 1), users.detach(), items.detach()
+
+
 def fit_shard(raw, users, cfg, args, device, guide=None, active=None, training_log=None):
     seed_everything(args.seed)
     data = backbone_graph(raw, users, args.backbone, device)
+    optimize = getattr(args, 'fast_shard_fit', False)
     if guide is not None:
         guide_repair(data, guide, users, active, args.backbone, device)
     # Give independent shards a common data-independent item coordinate system.
@@ -288,46 +371,54 @@ def fit_shard(raw, users, cfg, args, device, guide=None, active=None, training_l
     if args.backbone == 'DiffNet++':
         model = DiffNetPlus(data, 64, device)
         nn.init.normal_(model.item_embeddings, std=.01, generator=item_generator)
-        batches = diffnet_batches
+        if optimize:
+            positives = [(user, np.array(sorted(items), dtype=np.int64))
+                         for user, items in enumerate(data.positives) if items]
+
+            def batches(data, rng, batch_size, device):
+                return cached_diffnet_batches(data, rng, batch_size, device, positives)
+        else:
+            batches = diffnet_batches
         loss_fn = model.loss
         batch_size = 512
-        lr = .0005
-    elif args.backbone == 'RecFlow':
-        model = RecFlow(data, device, args.seed, item_generator)
-        batches = odsr_batches
-        loss_fn = model.loss
-        batch_size = 4096
-        lr = args.recflow_lr
+        lr = getattr(args, 'diffnet_learning_rate', .0005)
     else:
-        model = ODSR(data, cfg, device).to(device)
+        model_type = ODSRItemPropagation if optimize else ODSR
+        model = model_type(data, cfg, device).to(device)
         nn.init.xavier_uniform_(model.embedding_dict['item_emb'], generator=item_generator)
         batches = odsr_batches
         loss_fn = lambda u, p, n: loss_terms(model, u, p, n)
         batch_size = cfg['batch_size']
         lr = cfg['lr']
-    optimizer = torch.optim.Adam(model.parameters(), lr=lr, weight_decay=.001 if args.backbone == "RecFlow" else 0.)
-    decay = torch.optim.lr_scheduler.ExponentialLR(optimizer, gamma=.96) if args.backbone == "RecFlow" else None
+    optimizer = torch.optim.Adam(model.parameters(), lr=lr)
     rng = np.random.default_rng(args.seed)
     best_score = -1
     best = None
     best_epoch = None
     steps = 0
     patience = 0
+    validation = ShardValidation(data, device) if optimize else None
     for epoch in range(1, args.epochs + 1):
         model.train()
+        losses = []
         for batch in batches(data, rng, batch_size, device):
             optimizer.zero_grad(set_to_none=True)
             loss = loss_fn(*batch)
-            if not torch.isfinite(loss):
+            if optimize:
+                losses.append(loss.detach())
+            elif not torch.isfinite(loss):
                 raise ValueError('Nonfinite shard loss')
             loss.backward()
             optimizer.step()
             steps += 1
-        if decay is not None:
-            decay.step()
+        if losses and not torch.isfinite(torch.stack(losses)).all():
+            raise ValueError('Nonfinite shard loss')
         if epoch == 1 or epoch % args.validation_every == 0 or epoch == args.epochs:
-            metrics, (users_emb, items_emb, _) = evaluate(model, data, data.val, device)
-            score = metrics.get('recall@20', 0)
+            if validation is None:
+                metrics, (users_emb, items_emb, _) = evaluate(model, data, data.val, device, recall_only=True)
+                score = metrics.get('recall@20', 0)
+            else:
+                score, users_emb, items_emb = validation(model)
             if score > best_score:
                 best_score = score
                 best_epoch = epoch
@@ -379,208 +470,16 @@ def support_weighted_item_catalogs(data, shard_rows, items, counts=None):
     return torch.lerp(consensus.unsqueeze(0), items, local_fraction)
 
 
-def moe_router_features(data, owners, counts, multihop=False):
-    """Measure each expert's support using the retained training graph."""
-    n_users, n_experts = len(owners), len(counts)
-    train_users, train_items = data.train.T
-    activity = np.bincount(train_users, minlength=n_users)
-    user_item = sp.csr_matrix((np.ones(len(data.train)), (train_users, train_items)),
-                              shape=(n_users, data.item_num))
-    overlap = (user_item @ (counts > 0).T) / np.maximum(activity[:, None], 1)
-    links = data.social if hasattr(data, 'social') else data.edges['uu']
-    adjacency = sp.csr_matrix((np.ones(len(links)), links.T), shape=(n_users, n_users))
-    membership = np.eye(n_experts)[owners]
-    transition = normalize(adjacency.maximum(adjacency.T), norm='l1')
-    social_share = transition @ membership
-    log_activity = np.broadcast_to(np.log1p(activity[:, None]), overlap.shape)
-    features = [overlap, social_share, membership, log_activity]
-    if multihop:
-        collaborative_share = user_item @ normalize(user_item.T @ membership, norm='l1')
-        collaborative_share /= np.maximum(activity[:, None], 1)
-        features.extend((transition @ social_share, collaborative_share))
-    return np.stack(features, axis=-1)
-
-
-def expert_inputs(parts, data, items):
-    rows = [data.mapping[ids] for ids, _, _ in parts]
-    owners, counts = shard_item_support(data, rows)
-    users = items.new_empty((len(owners), items.shape[-1]))
-    for user_rows, (_, embeddings, _) in zip(rows, parts):
-        users[user_rows] = embeddings
-    return rows, owners, counts, users
-
-
-def fit_expert_router(features, users, catalogs, data, args, validation, load_weight=0.0):
-    seed_everything(args.seed)
-    router = nn.Sequential(nn.Linear(features.shape[-1], 16), nn.Tanh(), nn.Linear(16, 1)).to(features.device)
-    nn.init.zeros_(router[-1].weight)
-    nn.init.zeros_(router[-1].bias)
-    owner_bias = math.log(MOE_OWNER_PRIOR * (len(catalogs) - 1) / (1 - MOE_OWNER_PRIOR))
-    prior_logits = owner_bias * features[..., 2]
-    log_prior = prior_logits.log_softmax(dim=1)
-    optimizer = torch.optim.Adam(router.parameters(), lr=.01)
-    rng = np.random.default_rng(args.seed)
-    known_positives = [seen.copy() for seen in data.positives]
-    for user, item in data.val:
-        known_positives[user].add(int(item))
-    negative_data = SimpleNamespace(item_num=data.item_num, positives=known_positives)
-    eligible = np.array([len(seen) < data.item_num for seen in known_positives])
-    validation = validation[eligible[validation[:, 0]]]
-
-    for _ in range(args.aggregation_epochs):
-        order = rng.permutation(len(validation))
-        for start in range(0, len(order), 2048):
-            batch = validation[order[start:start + 2048]]
-            u, p = torch.as_tensor(batch, device=features.device).T
-            n = torch.as_tensor(negatives(negative_data, batch[:, 0], rng), device=features.device)
-            log_weights = (prior_logits[u] + router(features[u]).squeeze(-1)).log_softmax(dim=1)
-            weights = log_weights.exp()
-            expert_margins = ((catalogs[:, p] - catalogs[:, n]) * users[u]).sum(-1).T
-            ranking = F.softplus(-(weights * expert_margins).sum(dim=1)).mean()
-            regularizer = (weights * (log_weights - log_prior[u])).sum(dim=1).mean()
-            usage = weights.mean(dim=0)
-            load_penalty = (usage * len(catalogs) - 1).square().mean()
-            optimizer.zero_grad(set_to_none=True)
-            (ranking + MOE_KL_WEIGHT * regularizer + load_weight * load_penalty).backward()
-            optimizer.step()
-
-    with torch.no_grad():
-        weights = (prior_logits + router(features).squeeze(-1)).softmax(dim=1)
-    return weights, len(validation)
-
-
-def combine_moe(parts, data, items, args, device):
-    """Fit a user-to-expert router and preserve exact full-catalog dot products."""
-    rows, owners, counts, users = expert_inputs(parts, data, items)
-    catalogs = support_weighted_item_catalogs(data, rows, items, counts)
-    if len(parts) == 1:
-        return Embeddings(users, catalogs[0])
-
-    features = torch.as_tensor(moe_router_features(data, owners, counts), device=device, dtype=items.dtype)
-    weights, n_validation = fit_expert_router(features, users, catalogs, data, args, data.val)
-    user_factors = (weights.unsqueeze(-1) * users.unsqueeze(1)).flatten(1)
-    item_factors = catalogs.transpose(0, 1).reshape(data.item_num, -1)
-    deployment = Embeddings(user_factors, item_factors)
-    deployment.routing_diagnostics = {
-        'mean_owner_weight': float((weights * features[..., 2]).sum(1).mean()),
-        'mean_expert_weights': weights.mean(0).tolist(),
-        'validation_pairs': n_validation,
-    }
-    return deployment
-
-
-def align_expert_spaces(items, users, counts, owners):
-    """Align supported shared items to a reference shard by orthogonal Procrustes."""
-    reference = int(counts.sum(axis=1).argmax())
-    dimension = items.shape[-1]
-    identity = torch.eye(dimension, device=items.device, dtype=items.dtype)
-    rotations = []
-    for expert, expert_items in enumerate(items):
-        overlap = np.minimum(counts[reference], counts[expert])
-        anchors = np.flatnonzero(overlap)
-        if expert == reference or len(anchors) < dimension:
-            rotations.append(identity)
-            continue
-        weights = torch.as_tensor(np.log1p(overlap[anchors]), device=items.device, dtype=items.dtype)
-        source = F.normalize(expert_items[anchors], dim=1)
-        target = F.normalize(items[reference, anchors], dim=1)
-        cross = (source.T * weights) @ target
-        ridge = .05 * torch.linalg.matrix_norm(cross) / math.sqrt(dimension)
-        left, _, right = torch.linalg.svd(cross + ridge * identity, full_matrices=False)
-        rotations.append(left @ right)
-    rotated_users = torch.empty_like(users)
-    for expert, rotation in enumerate(rotations):
-        selected = owners == expert
-        rotated_users[selected] = users[selected] @ rotation
-    return items @ torch.stack(rotations), rotated_users
-
-
-class ExpertPair(nn.Module):
-    def __init__(self, users, first, second, weights):
-        super().__init__()
-        self.users = (weights.unsqueeze(-1) * users.unsqueeze(1)).flatten(1)
-        self.first = first
-        self.second = second
-
-    def forward(self):
-        return self.users, torch.cat((self.first, self.second), dim=1)
-
-
-class RoutedExperts(list):
+class ScoredGroups(list):
     def __init__(self, groups, diagnostics):
         super().__init__(groups)
         self.routing_diagnostics = diagnostics
 
 
-def group_expert_pairs(users, catalogs, owners, secondary, secondary_weights, strength):
-    if strength == 0:
-        groups = []
-        for expert, catalog in enumerate(catalogs):
-            rows = np.flatnonzero(owners == expert)
-            groups.append((rows, Embeddings(users[rows], catalog)))
-        return groups
-
-    groups = []
-    sorted_pairs = np.sort(np.column_stack((owners, secondary)), axis=1)
-    pairs, membership = np.unique(sorted_pairs, axis=0, return_inverse=True)
-    for group, (first, second) in enumerate(pairs):
-        rows = np.flatnonzero(membership == group)
-        secondary_weight = strength * secondary_weights[rows]
-        owner_first = torch.as_tensor(owners[rows] == first, device=users.device)
-        first_weight = torch.where(owner_first, 1 - secondary_weight, secondary_weight)
-        weights = torch.stack((first_weight, 1 - first_weight), dim=1)
-        groups.append((rows, ExpertPair(users[rows], catalogs[first], catalogs[second], weights)))
-    return groups
-
-
-def combine_graph_moe(parts, data, items, args, device):
-    rows, owners, counts, users = expert_inputs(parts, data, items)
-    if len(parts) == 1:
-        return Embeddings(users, items[0])
-    items, users = align_expert_spaces(items, users, counts, owners)
-    catalogs = support_weighted_item_catalogs(data, rows, items, counts)
-    ablation = getattr(args, 'ablation', None)
-    if ablation == 'owner_only':
-        return [(part_rows, Embeddings(users[part_rows], catalogs[expert]))
-                for expert, part_rows in enumerate(rows)]
-    features = torch.as_tensor(moe_router_features(data, owners, counts,
-                                                  multihop=ablation != 'local_router'),
-                               device=device, dtype=items.dtype)
-    rng = np.random.default_rng(args.seed + 31000)
-    val_users = rng.permutation(np.unique(data.val[:, 0]))
-    if len(val_users) < 2:
-        return [(part_rows, Embeddings(users[part_rows], catalogs[expert]))
-                for expert, part_rows in enumerate(rows)]
-    calibration_mask = np.isin(data.val[:, 0], val_users[:max(1, len(val_users) // 5)])
-    fit_data, calibration = data.val[~calibration_mask], data.val[calibration_mask]
-    load_weight = 0.0 if ablation == 'no_load_regularizer' else GRAPH_MOE_LOAD_WEIGHT
-    weights, validation_pairs = fit_expert_router(
-        features, users, catalogs, data, args, fit_data, load_weight=load_weight)
-    alternate_weight, secondary = weights.masked_fill(features[..., 2].bool(), -1).max(dim=1)
-    home_weight = (weights * features[..., 2]).sum(dim=1)
-    secondary_weights = alternate_weight / (alternate_weight + home_weight)
-    secondary = secondary.cpu().numpy()
-    candidates = {}
-    for strength in (() if ablation == 'no_calibration' else (0.0, 0.5, 1.0)):
-        groups = group_expert_pairs(users, catalogs, owners, secondary, secondary_weights, strength)
-        metrics = evaluate_deployment(groups, data, device, pairs=calibration)
-        candidates[strength] = metrics['recall@20']
-    strength = max(candidates, key=lambda value: (candidates[value], -value)) if candidates else 1.0
-    groups = group_expert_pairs(users, catalogs, owners, secondary, secondary_weights, strength)
-    return RoutedExperts(groups, {
-        'mixing_strength': strength,
-        'mean_owner_weight': float((1 - strength * secondary_weights).mean()),
-        'router_training_pairs': validation_pairs,
-        'calibration_users': len(np.unique(calibration[:, 0])),
-        'calibration_recall_at_20': candidates,
-        'max_active_experts': 1 if strength == 0 else 2,
-    })
-
-
-def evaluate_deployment(model, data, device, pairs=None):
+def evaluate_deployment(model, data, device, pairs=None, *, recall_only=False):
     pairs = data.test if pairs is None else pairs
     if isinstance(model, Embeddings):
-        metrics, _ = evaluate(model, data, pairs, device)
+        metrics, _ = evaluate(model, data, pairs, device, recall_only=recall_only)
         return metrics
 
     totals = {}
@@ -594,7 +493,7 @@ def evaluate_deployment(model, data, device, pairs=None):
             item_num=data.item_num,
             positives=[data.positives[row] for row in rows],
         )
-        metrics, _ = evaluate(shard_model, shard_data, shard_test, device)
+        metrics, _ = evaluate(shard_model, shard_data, shard_test, device, recall_only=recall_only)
         count = metrics.pop('evaluated_users')
         evaluated += count
         for name, value in metrics.items():
@@ -602,12 +501,361 @@ def evaluate_deployment(model, data, device, pairs=None):
     return {**{name: value / evaluated for name, value in totals.items()}, 'evaluated_users': evaluated}
 
 
-def combine(parts, data, method, args, device, guide=None):
+def standardize_score_scale(users, items):
+    """Scale each user's dot products to unit catalog standard deviation."""
+    centered = items - items.mean(dim=0)
+    covariance = centered.T @ centered / len(items)
+    variance = ((users @ covariance) * users).sum(dim=1, keepdim=True)
+    return users / variance.clamp_min(1e-12).sqrt()
+
+
+def combine_partition_svd(groups, data, args, device, use_diffusion=False):
+    """Recover cross-shard item evidence from the current interaction graph."""
+    train_users, train_items = data.train.T
+    interactions = sp.csr_matrix(
+        (np.ones(len(train_users), dtype=np.float32), (train_users, train_items)),
+        shape=(len(data.keep), data.item_num),
+    )
+    item_counts = np.asarray(interactions.sum(axis=0)).ravel()
+    item_weights = np.maximum(item_counts, 1) ** -.25
+    weighted = normalize(interactions.multiply(item_weights).tocsr(), norm='l2')
+    rank = min(128, *weighted.shape)
+    left, singular, right = randomized_svd(weighted, n_components=rank, random_state=args.seed)
+    global_users = torch.as_tensor(left * singular, device=device)
+    global_items = torch.as_tensor(right.T.copy(), device=device)
+    global_users = standardize_score_scale(global_users, global_items)
+    local_users = [standardize_score_scale(model.users, model.items) for _, model in groups]
+
+    def blended(weight):
+        if weight == 0:
+            return groups
+        return [
+            (rows, Embeddings(torch.cat((users * (1 - weight), global_users[rows] * weight), dim=1),
+                              torch.cat((model.items, global_items), dim=1)))
+            for (rows, model), users in zip(groups, local_users)
+        ]
+
+    rng = np.random.default_rng(args.seed + 41000)
+    calibration_users = rng.permutation(np.unique(data.val[:, 0]))[:2048]
+    calibration = data.val[np.isin(data.val[:, 0], calibration_users)]
+    scores = {}
+    if len(calibration):
+        for weight in (0., .25, .5, .75, 1.):
+            scores[weight] = evaluate_deployment(blended(weight), data, device, calibration, recall_only=True)['recall@20']
+    weight = max(scores, key=lambda value: (scores[value], -value)) if scores else 0.
+    selected = blended(weight)
+    diagnostics = {
+        'svd_rank': rank,
+        'svd_weight': weight,
+        'calibration_users': len(calibration_users),
+        'calibration_recall_at_20': scores,
+    }
+    if use_diffusion and len(calibration):
+        selected, diffusion = calibrate_partition_diffusion(
+            selected, interactions, item_counts, data, calibration, device)
+        diagnostics.update(diffusion)
+    return ScoredGroups(selected, diagnostics)
+
+
+class DiffusionScores(Embeddings):
+    def __init__(self, model, rows, transitions, user_items, item_weights, weight):
+        super().__init__(model.users, model.items)
+        self.rows = rows
+        self.transitions = transitions
+        self.user_items = user_items
+        self.item_weights = item_weights
+        self.weight = weight
+
+    def score_batch(self, users):
+        rows = self.rows[users]
+        start = torch.from_numpy(self.user_items[rows].toarray().T.copy()).to(self.items.device)
+        item_to_user, user_to_item = self.transitions
+        scores = (user_to_item @ (item_to_user @ start)).T.contiguous()
+        scores *= self.item_weights
+        # Exclude paths that return to observed items when setting the score scale.
+        scores.masked_fill_(start.T.bool(), 0)
+        scale = scores.std(dim=1, keepdim=True, correction=0).clamp_min(1e-12)
+        return (1 - self.weight) * (self.users[users] @ self.items.T) + self.weight * scores / scale
+
+
+def calibrate_partition_diffusion(groups, interactions, item_counts, data, calibration, device):
+    # User -> item -> user -> item on retained interactions. Penalize item popularity.
+    user_items = normalize(interactions, norm='l1')
+    item_users = normalize(interactions.T.tocsr(), norm='l1')
+
+    def sparse(matrix):
+        return torch.sparse_csr_tensor(
+            torch.as_tensor(matrix.indptr, device=device),
+            torch.as_tensor(matrix.indices, device=device),
+            torch.as_tensor(matrix.data, device=device),
+            size=matrix.shape,
+        )
+
+    transitions = sparse(item_users.T.tocsr()), sparse(user_items.T.tocsr())
+    item_weights = torch.as_tensor(np.maximum(item_counts, 1) ** -.5, device=device)
+    models = [(rows, Embeddings(standardize_score_scale(model.users, model.items), model.items))
+              for rows, model in groups]
+
+    def blended(weight):
+        if weight == 0:
+            return groups
+        return [(rows, DiffusionScores(model, rows, transitions, user_items, item_weights, weight))
+                for rows, model in models]
+
+    scores = {weight: evaluate_deployment(blended(weight), data, device, calibration, recall_only=True)['recall@20']
+              for weight in (0., .05, .15, .35, .65)}
+    weight = max(scores, key=lambda value: (scores[value], -value))
+    return blended(weight), {'diffusion_weight': weight, 'diffusion_calibration_recall_at_20': scores}
+
+
+class ShardScoreEnsemble(Embeddings):
+    def __init__(self, experts, positives, item_num):
+        users, items, _, _ = experts[0]
+        super().__init__(users, items)
+        self.experts = experts
+        self.positives = positives
+        self.item_num = item_num
+
+    def score_batch(self, users):
+        user_ids = torch.as_tensor(users, device=self.items.device)
+        scores = self.items.new_zeros((len(users), self.item_num))
+        seen = torch.zeros_like(scores, dtype=torch.bool)
+        rows, items = torch.as_tensor(
+            observed_batch_indices(self.positives, users), device=scores.device)
+        seen[rows, items] = True
+        for profiles, item_vectors, item_ids, eligible in self.experts:
+            logits = profiles.index_select(0, user_ids) @ item_vectors.T
+            unavailable = seen.index_select(1, item_ids) | ~eligible[user_ids, None]
+            logits.masked_fill_(unavailable, -torch.inf)
+            probabilities = logits.softmax(dim=1).nan_to_num_(nan=0)
+            scores.index_add_(1, item_ids, probabilities)
+        return scores.div_(len(self.experts))
+
+
+def combine_partition_scores(parts, data, edge_shards=None):
+    shard_rows = [data.mapping[ids] for ids, _, _ in parts]
+    if edge_shards is None:
+        _, counts = shard_item_support(data, shard_rows)
+    else:
+        counts = [np.bincount(shard.train[:, 1], minlength=data.item_num) for shard in edge_shards]
+        shard_rows = [data.mapping[np.unique(shard.train[:, 0])] for shard in edge_shards]
+    interactions = sp.csr_matrix(
+        (np.ones(len(data.train), dtype=np.float32), data.train.T),
+        shape=(len(data.keep), data.item_num),
+    )
+    experts = []
+    for rows, (ids, owner_embeddings, vectors), count in zip(shard_rows, parts, counts):
+        supported = count > 0
+        if not supported.any():
+            continue
+        active_vectors = vectors[supported]
+        history = interactions[:, supported]
+        profiles = normalize(history, norm='l1') @ active_vectors.cpu().numpy()
+        profiles = torch.as_tensor(profiles, device=vectors.device)
+        # Fold in users absent from this shard using its own item coordinates.
+        if edge_shards is None:
+            profiles[rows] = owner_embeddings
+        else:
+            profiles[rows] = owner_embeddings[np.searchsorted(ids, data.keep[rows])]
+        eligible = np.diff(history.indptr) > 0
+        eligible[rows] = True
+        experts.append((standardize_score_scale(profiles, active_vectors), active_vectors,
+                        torch.as_tensor(np.flatnonzero(supported), device=vectors.device),
+                        torch.as_tensor(eligible, device=vectors.device)))
+    return ShardScoreEnsemble(experts, data.positives, data.item_num)
+
+
+class JointEdgeScores(Embeddings):
+    """Blend native expert scores with low-rank and local-walk graph scores."""
+    def __init__(self, ensemble, users, items, walks, item_to_user, user_to_item, item_weights):
+        super().__init__(users, items)
+        self.ensemble = ensemble
+        self.walks = walks
+        self.item_to_user = item_to_user
+        self.user_to_item = user_to_item
+        self.item_weights = item_weights
+        self.weights = (1., 0., 0.)
+
+    @staticmethod
+    def normalize_scores(scores):
+        return scores / scores.std(dim=1, keepdim=True, correction=0).clamp_min(1e-12)
+
+    def diffusion_scores(self, users):
+        start = torch.from_numpy(self.walks[users].toarray().T.copy()).to(self.items.device)
+        diffusion = (self.user_to_item @ (self.item_to_user @ start)).T.contiguous()
+        return diffusion * self.item_weights
+
+    def components(self, users, active=(True, True, True)):
+        local = self.ensemble.score_batch(users) if active[0] else None
+        latent = self.users[users] @ self.items.T if active[1] else None
+        diffusion = self.diffusion_scores(users) if active[2] else None
+        return tuple(self.normalize_scores(score) if score is not None else None
+                     for score in (local, latent, diffusion))
+
+    def score_batch(self, users):
+        active = tuple(weight != 0 for weight in self.weights)
+        return sum(weight * score for weight, score in zip(self.weights, self.components(users, active))
+                   if score is not None)
+
+
+def calibrate_joint_edge_scores(parts, data, raw_shards, args, device):
+    ensemble = combine_partition_scores(parts, data, edge_shards=raw_shards)
+    interactions = sp.csr_matrix((np.ones(len(data.train), dtype=np.float32), data.train.T),
+                                 shape=(len(data.keep), data.item_num))
+    counts = np.maximum(np.asarray(interactions.sum(axis=0)).ravel(), 1)
+    weighted = normalize(interactions.multiply(counts ** -.25).tocsr(), norm='l2')
+    rank = min(128, *weighted.shape)
+    left, singular, right = randomized_svd(weighted, n_components=rank, random_state=args.seed)
+    walks = normalize(interactions, norm='l1')
+
+    def sparse(matrix):
+        return torch.sparse_csr_tensor(torch.as_tensor(matrix.indptr, device=device),
+                                       torch.as_tensor(matrix.indices, device=device),
+                                       torch.as_tensor(matrix.data, device=device),
+                                       size=matrix.shape)
+
+    model = JointEdgeScores(ensemble, torch.as_tensor(left * singular, device=device),
+                            torch.as_tensor(right.T.copy(), device=device), walks,
+                            sparse(normalize(interactions.T.tocsr(), norm='l1').T.tocsr()),
+                            sparse(walks.T.tocsr()), torch.as_tensor(counts ** -.5, device=device))
+    candidates = ((1., 0., 0.), (0., 1., 0.), (0., 0., 1.), (.5, .5, 0.),
+                  (.5, 0., .5), (.2, .4, .4), (0., .5, .5), (.1, .2, .7), (.1, .7, .2))
+    rng = np.random.default_rng(args.seed + 41000)
+    users = rng.permutation(np.unique(data.val[:, 0]))[:2048]
+    truth = {int(u): set() for u in users}
+    for user, item in data.val[np.isin(data.val[:, 0], users)]:
+        truth[user].add(item)
+    totals = dict.fromkeys(candidates, 0.)
+    with torch.no_grad():
+        for batch in np.array_split(users, max(1, math.ceil(len(users) / 128))):
+            if not len(batch):
+                continue
+            components = model.components(batch)
+            rows, items = observed_batch_indices(data.positives, batch)
+            for weights in candidates:
+                scores = sum(weight * score for weight, score in zip(weights, components))
+                scores[rows, items] = -torch.inf
+                for user, top in zip(batch, scores.topk(min(20, data.item_num), dim=1).indices.cpu().numpy()):
+                    totals[weights] += sum(item in truth[user] for item in top) / len(truth[user])
+    model.weights = max((weights for weights in candidates if weights[0] > 0), key=totals.get)
+    model.graph_only_weights = max((weights for weights in candidates if weights[0] == 0), key=totals.get)
+    model.routing_diagnostics = dict(svd_rank=rank, calibration_users=len(users),
+                                     component_weights=dict(zip(('shards', 'svd', 'diffusion'), model.weights)),
+                                     validation_recall_at_20=[
+                                         dict(weights=weights, recall=total / max(len(users), 1))
+                                         for weights, total in totals.items()
+                                     ])
+    return model
+
+
+class RetainedRidge:
+    """Fit a zero-diagonal item ridge scorer on the supported retained catalog."""
+    def __init__(self, data, device):
+        counts = np.bincount(data.train[:, 1], minlength=data.item_num)
+        supported = np.flatnonzero(counts >= 3)
+        ordered = supported[np.argsort(-counts[supported], kind='stable')]
+        selected = np.sort(ordered[:16384])
+        self.item_ids = torch.as_tensor(selected, device=device)
+        self.item_num = data.item_num
+        self.regularization = 150.
+        matrix = sp.csr_matrix((np.ones(len(data.train), dtype=np.float32), data.train.T),
+                               shape=(len(data.keep), data.item_num))
+        self.interactions = matrix[:, selected].tocsr()
+        gram = torch.as_tensor((self.interactions.T @ self.interactions).toarray(), device=device)
+        if not len(selected):
+            self.coefficients = gram
+            return
+        gram.diagonal().add_(self.regularization)
+        precision = torch.cholesky_inverse(torch.linalg.cholesky(gram))
+        precision.div_(-precision.diagonal().clone())
+        precision.diagonal().zero_()
+        self.coefficients = precision
+
+    def score(self, users):
+        device = self.coefficients.device
+        scores = self.coefficients.new_zeros((len(users), self.item_num))
+        if len(self.item_ids):
+            batch = self.interactions[users].tocsr()
+            history = torch.sparse_csr_tensor(
+                torch.as_tensor(batch.indptr, device=device),
+                torch.as_tensor(batch.indices, device=device),
+                torch.as_tensor(batch.data, device=device),
+                size=batch.shape,
+            )
+            scores[:, self.item_ids] = history @ self.coefficients
+        return scores
+
+
+class OwnerRidgeScores(Embeddings):
+    def __init__(self, base, rows, ridge):
+        super().__init__(base.users, base.items)
+        self.base = base
+        self.rows = rows
+        self.ridge = ridge
+        self.weight = 0.
+
+    def base_scores(self, users):
+        if hasattr(self.base, 'score_batch'):
+            return self.base.score_batch(users)
+        return self.users[users] @ self.items.T
+
+    def score_batch(self, users):
+        original = self.base_scores(users)
+        if self.weight == 0.:
+            return original
+        local = JointEdgeScores.normalize_scores(original)
+        ridge = JointEdgeScores.normalize_scores(self.ridge.score(self.rows[users]))
+        return (1 - self.weight) * local + self.weight * ridge
+
+
+@torch.no_grad()
+def calibrate_retained_ridge(groups, data, args, device, *, ridge=None):
+    if ridge is None:
+        ridge = RetainedRidge(data, device)
+    models = [(rows, OwnerRidgeScores(model, rows, ridge)) for rows, model in groups]
+    rng = np.random.default_rng(args.seed + 41000)
+    selected = rng.permutation(np.unique(data.val[:, 0]))[:2048]
+    truth = {int(u): set() for u in selected}
+    for user, item in data.val[np.isin(data.val[:, 0], selected)]:
+        truth[user].add(item)
+    candidates = (0., .15, .30, .50, .70, .85, .95, 1.)
+    totals = dict.fromkeys(candidates, 0.)
+    validation_users = np.zeros(len(data.keep), dtype=bool)
+    validation_users[selected] = True
+    for rows, model in models:
+        users = np.flatnonzero(validation_users[rows])
+        for start in range(0, len(users), 128):
+            batch = users[start:start + 128]
+            global_users = rows[batch]
+            original = model.base_scores(batch)
+            local = JointEdgeScores.normalize_scores(original)
+            recovered = JointEdgeScores.normalize_scores(ridge.score(global_users))
+            mask = torch.as_tensor(observed_batch_indices(data.positives, global_users), device=device)
+            for weight in candidates:
+                scores = ((1 - weight) * local + weight * recovered) if weight else original.clone()
+                scores[mask[0], mask[1]] = -torch.inf
+                top = scores.topk(min(20, data.item_num), dim=1).indices.cpu().numpy()
+                for user, items in zip(global_users, top):
+                    totals[weight] += sum(item in truth[user] for item in items) / len(truth[user])
+    weight = max(candidates[:-1], key=totals.get) if len(ridge.item_ids) else 0.
+    for _, model in models:
+        model.weight = weight
+    return ScoredGroups(models, dict(
+        **groups.routing_diagnostics,
+        ridge_catalog_size=len(ridge.item_ids),
+        ridge_regularization=ridge.regularization,
+        ridge_weight=weight,
+        ridge_validation_recall_at_20={
+            w: total / max(len(selected), 1) for w, total in totals.items()
+        },
+    ))
+
+
+def combine(parts, data, method, args, device, guide=None, edge_shards=None):
+    if method == JOINT_EDGE_METHOD:
+        return calibrate_joint_edge_scores(parts, data, edge_shards, args, device)
+
     items = torch.stack([part[2] for part in parts])
-    if method == GRAPH_MOE_METHOD:
-        return combine_graph_moe(parts, data, items, args, device)
-    if method == MOE_METHOD:
-        return combine_moe(parts, data, items, args, device)
     if method == 'eemu_partition':
         # A dot product in concatenated shard coordinates gives mean shard scores.
         users = items.new_zeros((len(data.keep), len(parts), items.shape[-1]))
@@ -616,11 +864,18 @@ def combine(parts, data, method, args, device, guide=None):
         combined_items = items.transpose(0, 1).reshape(data.item_num, -1) / args.shards
         return Embeddings(users.flatten(1), combined_items)
 
-    if method == 'sorecremover_partition':
+    if method in OWNER_DIFFUSION_METHODS:
         rows = [data.mapping[ids] for ids, _, _ in parts]
         catalogs = support_weighted_item_catalogs(data, rows, items)
-        return [(part_rows, Embeddings(part[1], catalog))
-                for part_rows, part, catalog in zip(rows, parts, catalogs)]
+        groups = [(part_rows, Embeddings(part[1], catalog))
+                  for part_rows, part, catalog in zip(rows, parts, catalogs)]
+        if method in OWNER_DIFFUSION_METHODS:
+            combined = combine_partition_svd(
+                groups, data, args, device, use_diffusion=method in OWNER_DIFFUSION_METHODS)
+            if method == PARTITION_RIDGE_METHOD:
+                return calibrate_retained_ridge(combined, data, args, device)
+            return combined
+        return groups
 
     users = torch.empty((len(data.keep), items.shape[-1]), device=device)
     for ids, embedding, _ in parts:
@@ -669,23 +924,123 @@ def combine(parts, data, method, args, device, guide=None):
         return Embeddings(users, item_vectors(slice(None)))
 
 
+def fit_shard_worker(shard, raw, users, cfg, args, device_name, guide, active):
+    torch.set_num_threads(1)
+    device = torch.device(device_name)
+    torch.cuda.set_device(device)
+    torch.cuda.reset_peak_memory_stats(device)
+    training = {'shard': shard, 'users': len(users), 'device': str(device)}
+    start = time.perf_counter()
+    ids, user_vectors, item_vectors = fit_shard(raw, users, cfg, args, device, guide, active, training)
+    training['fit_seconds'] = time.perf_counter() - start
+    training['peak_gpu_bytes'] = torch.cuda.max_memory_allocated(device)
+    return (ids, user_vectors.cpu().numpy(), item_vectors.cpu().numpy()), training
+
+
+def fit_shards(jobs, cfg, args, device, guide, active, workers):
+    fitted, training = {}, []
+    if not workers:
+        for shard, raw, users in jobs:
+            record = {'shard': shard, 'users': len(users)}
+            fitted[shard] = fit_shard(raw, users, cfg, args, device, guide, active, record)
+            training.append(record)
+        return fitted, training
+
+    futures = []
+    for index, (shard, raw, users) in enumerate(jobs):
+        name, executor = workers[index % len(workers)]
+        futures.append(executor.submit(fit_shard_worker, shard, raw, users, cfg, args, name, guide, active))
+    for future in futures:
+        (ids, user_vectors, item_vectors), record = future.result()
+        fitted[record['shard']] = (
+            ids, torch.as_tensor(user_vectors, device=device), torch.as_tensor(item_vectors, device=device))
+        training.append(record)
+    return fitted, training
+
+
 def run(args):
+    requested = [torch.device(name) for name in getattr(args, 'shard_devices', [])]
+    if any(d.type != 'cuda' or d.index is None or d.index >= torch.cuda.device_count()
+           for d in requested) or len(set(requested)) != len(requested):
+        raise ValueError('Shard devices must be distinct visible CUDA devices with explicit indices')
+    with ExitStack() as stack:
+        workers = [
+            (str(d), stack.enter_context(ProcessPoolExecutor(
+                max_workers=1, mp_context=multiprocessing.get_context('spawn'))))
+            for d in requested
+        ]
+        run_benchmark(args, workers)
+
+
+def _prepare_original_partition(raw, method, cfg, args, fit_args, device, workers):
+    synchronize(device)
+    setup = time.perf_counter()
+    before = None
+    original_training = []
+    guide = None
+    raw_shards = None
+    if method == 'retrain':
+        owner = np.zeros(raw.U, dtype=np.int64)
+        parts = 1
+        partition_seconds = 0.0
+    elif method in EDGE_METHODS:
+        partition_edges = joint_edge_shards if method == JOINT_EDGE_METHOD else eemu_edge_shards
+        raw_shards = partition_edges(raw, args.shards, args.seed)
+        parts = args.shards
+        partition_seconds = time.perf_counter() - setup
+    elif method == 'guide_social':
+        guide = social_adjacency(raw)
+        parts = args.shards
+        owner = guide_partition(raw, guide, parts, args.seed)
+        partition_seconds = time.perf_counter() - setup
+    else:
+        features = None
+        if method != 'grapheraser_social':
+            ui = sp.csr_matrix((np.ones(len(raw.train)), raw.train.T), shape=(raw.U, raw.I))
+            features = TruncatedSVD(n_components=min(32, raw.I - 1), random_state=args.seed).fit_transform(ui)
+        owner = partition(raw, method, args.shards, args.seed, features)
+        parts = args.shards
+        partition_seconds = time.perf_counter() - setup
+    if raw_shards is None:
+        original_users = [np.flatnonzero(owner == shard) for shard in range(parts)]
+        raw_shards = [raw] * parts
+    else:
+        original_users = [edge_shard_users(raw_shard) for raw_shard in raw_shards]
+    if method != 'retrain':
+        all_users = np.arange(raw.U)
+        jobs = [(shard, raw_shard, ids) for shard, (raw_shard, ids)
+                in enumerate(zip(raw_shards, original_users)) if len(ids)]
+        before, original_training = fit_shards(jobs, cfg, fit_args, device, guide, all_users, workers)
+        if method == JOINT_EDGE_METHOD:
+            print(f'Fitted {len(before)} initial edge shards', flush=True)
+        initial_order = sorted(before)
+        combine([before[shard] for shard in initial_order],
+                backbone_graph(raw, all_users, args.backbone, device), method, args, device, guide,
+                edge_shards=[raw_shards[shard] for shard in initial_order])
+    synchronize(device)
+    setup_seconds = time.perf_counter() - setup if before is not None else None
+    return (owner if method not in EDGE_METHODS else None, guide, raw_shards, original_users,
+            before, original_training, partition_seconds, setup_seconds)
+
+
+def run_benchmark(args, workers, *, raw=None, original_partitions=None):
+    # Sweep callers reuse this cache only with the same data, method setup and device.
+    reuse_original_partitions = original_partitions is not None
+    if original_partitions is None:
+        original_partitions = {}
     torch.set_num_threads(4)
     device = torch.device(args.device)
     if min(args.epochs, args.aggregation_epochs, args.validation_every) < 1:
         raise ValueError('Epoch budgets and validation interval must be positive')
-    ablation = getattr(args, 'ablation', None)
-    router_ablations = getattr(args, 'router_ablations', False)
-    if (ablation or router_ablations) and args.methods != [GRAPH_MOE_METHOD]:
-        raise ValueError('Ablations require GraphMoE as the sole method')
-    raw = load_data(args.dataset, args.seed)
+    if raw is None:
+        raw = load_data(args.dataset, args.seed)
     n_delete = max(1, round(raw.U * args.fraction))
     if not 0 < args.fraction < 1 or n_delete >= raw.U or not 2 <= args.shards <= raw.U:
         raise ValueError('Need a nonempty retained graph and at least two valid shards')
     deleted = np.sort(np.random.default_rng(args.seed + 10000).permutation(raw.U)[:n_delete])
     keep = np.setdiff1d(np.arange(raw.U), deleted)
     dataset_config = {
-
+        'epinions': dict(eps=.46, ssl_reg=.18, dropout=.14),
         'yelp2018': dict(eps=.54, ssl_reg=.43, dropout=.17),
         'douban-book': dict(eps=.57, ssl_reg=.58, dropout=.01),
     }
@@ -696,98 +1051,60 @@ def run(args):
                    validation_every=args.validation_every, split_hash=raw.meta['split_hash'],
                    deleted_users=len(deleted), deletion_hash=digest(deleted), social_hash=raw.meta['social_hash'],
                    gpu=torch.cuda.get_device_name(device) if device.type == 'cuda' else None,
-                   device=str(device),
+                   device=str(device), shard_devices=[name for name, _ in workers],
                    source_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
                    completion='partial', methods={})
-    if args.backbone == 'RecFlow':
-        results['backbone_source_sha256'] = hashlib.sha256((ROOT/'src/social_unlearning/recflow.py').read_bytes()).hexdigest()
-        results['backbone_recipe'] = dict(implementation='paper-based reproduction', dimension=64, layers=2, learning_rate=args.recflow_lr, decay=.96, batch_size=4096, regularization=.001, time_dimension=8)
-    if ablation:
-        results['ablation'] = ablation
     if args.backbone == 'DiffNet++':
         implementation = ROOT / 'src/social_unlearning/diffnet_plus.py'
         results['backbone_source_sha256'] = hashlib.sha256(implementation.read_bytes()).hexdigest()
         results['backbone_recipe'] = dict(dimension=64, learning_rate=.0005, users_per_batch=512, negative_draws=8)
-    for method in ('retrain', *METHODS, MOE_METHOD, GRAPH_MOE_METHOD):
+    for method in METHODS:
         if method not in args.methods:
             continue
+        fit_args = (SimpleNamespace(**{**vars(args), 'fast_shard_fit': True})
+                    if method in (JOINT_EDGE_METHOD, *OWNER_DIFFUSION_METHODS) else args)
         print('START', args.dataset, args.seed, method, flush=True)
-        synchronize(device)
-        setup = time.perf_counter()
-        before = None
-        original_training = []
-        update_training = []
-        guide = None
-        raw_shards = None
-        if method == 'retrain':
-            owner = np.zeros(raw.U, dtype=np.int64)
-            parts = 1
-            partition_seconds = 0.0
-        elif method == 'eemu_partition':
-            raw_shards = eemu_edge_shards(raw, args.shards, args.seed)
-            parts = args.shards
-            partition_seconds = time.perf_counter() - setup
-        elif method == 'guide_social':
-            guide = social_adjacency(raw)
-            parts = args.shards
-            owner = guide_partition(raw, guide, parts, args.seed)
-            partition_seconds = time.perf_counter() - setup
-        else:
-            features = None
-            if method != 'grapheraser_social':
-                ui = sp.csr_matrix((np.ones(len(raw.train)), raw.train.T), shape=(raw.U, raw.I))
-                features = TruncatedSVD(n_components=min(32, raw.I - 1), random_state=args.seed).fit_transform(ui)
-            owner = partition(raw, method, args.shards, args.seed, features, ablation)
-            parts = args.shards
-            partition_seconds = time.perf_counter() - setup
-        if raw_shards is None:
-            original_users = [np.flatnonzero(owner == shard) for shard in range(parts)]
-            raw_shards = [raw] * parts
-        else:
-            original_users = [edge_shard_users(raw_shard) for raw_shard in raw_shards]
-        if method != 'retrain':
-            all_users = np.arange(raw.U)
-            before = []
-            for shard, (raw_shard, ids) in enumerate(zip(raw_shards, original_users)):
-                if not len(ids):
-                    before.append(None)
-                    continue
-                training = {'shard': shard, 'users': len(ids)}
-                before.append(fit_shard(raw_shard, ids, cfg, args, device, guide, all_users, training))
-                original_training.append(training)
-            combine([part for part in before if part is not None],
-                    backbone_graph(raw, all_users, args.backbone, device), method, args, device, guide)
-        synchronize(device)
-        setup_seconds = time.perf_counter() - setup if before is not None else None
+        if method not in original_partitions:
+            original_partitions[method] = _prepare_original_partition(
+                raw, method, cfg, args, fit_args, device, workers)
+        (owner, guide, raw_shards, original_users, before, original_training,
+         partition_seconds, setup_seconds) = original_partitions[method]
+        if not reuse_original_partitions:
+            del original_partitions[method]
         if device.type == 'cuda':
             torch.cuda.reset_peak_memory_stats(device)
         elapsed_start = time.perf_counter()
-        if method == 'eemu_partition':
+        if method in EDGE_METHODS:
             affected = edge_shard_affected(raw_shards, deleted)
         elif guide is not None:
             affected = guide_affected_shards(guide, owner, deleted)
         else:
             affected = set(owner[deleted])
-        after = []
+        jobs, reused, retained_shards = [], {}, {}
         for shard, (users, raw_shard) in enumerate(zip(original_users, raw_shards)):
             retained = np.setdiff1d(users, deleted)
-            if method == 'eemu_partition' and shard in affected:
+            if method in EDGE_METHODS and shard in affected:
                 train = raw_shard.train[~np.isin(raw_shard.train[:, 0], deleted)]
                 social = raw_shard.social[~np.isin(raw_shard.social, deleted).any(1)]
                 raw_shard = SimpleNamespace(**{**vars(raw_shard), 'train': train, 'social': social})
                 retained = edge_shard_users(raw_shard)
             if len(retained):
+                retained_shards[shard] = raw_shard
                 if shard in affected:
-                    training = {'shard': shard, 'users': len(retained)}
-                    after.append(fit_shard(raw_shard, retained, cfg, args, device, guide, keep, training))
-                    update_training.append(training)
+                    jobs.append((shard, raw_shard, retained))
                 else:
-                    after.append(before[shard])
-        retained_data = backbone_graph(raw, keep, args.backbone, device)
-        if router_ablations:
+                    reused[shard] = before[shard]
+        fitted, update_training = fit_shards(
+            jobs, cfg, fit_args, device, guide, keep, workers if method != 'retrain' else [])
+        fitted.update(reused)
+        after = [fitted[shard] for shard in sorted(fitted)]
+        if method == JOINT_EDGE_METHOD:
             synchronize(device)
-            expert_update_seconds = time.perf_counter() - elapsed_start
-        model = combine(after, retained_data, method, args, device, guide)
+            joint_refit_seconds = time.perf_counter() - elapsed_start
+            print(f'Refit {len(jobs)} edge shards and reused {len(reused)}', flush=True)
+        retained_data = backbone_graph(raw, keep, args.backbone, device)
+        model = combine(after, retained_data, method, args, device, guide,
+                        edge_shards=[retained_shards[shard] for shard in sorted(fitted)])
         synchronize(device)
         update_seconds = time.perf_counter() - elapsed_start
         peak = torch.cuda.max_memory_allocated(device) if device.type == 'cuda' else None
@@ -798,7 +1115,7 @@ def run(args):
                    peak_gpu_bytes=peak, affected_shards=len(affected),
                    shard_users=[len(ids) for ids in original_users],
                    original_training=original_training, update_training=update_training)
-        if method == 'eemu_partition':
+        if method in EDGE_METHODS:
             row['shard_interactions'] = [len(raw_shard.train) for raw_shard in raw_shards]
             row['shard_social_edges'] = [len(raw_shard.social) for raw_shard in raw_shards]
             row['method_config'] = dict(partitioner='random per-user interaction edge sharding',
@@ -806,35 +1123,28 @@ def run(args):
                                         aggregation='mean shard scores; absent shard-user contributes zero')
         else:
             row['within_shard_social_edge_fraction'] = float(np.mean(owner[raw.social[:, 0]] == owner[raw.social[:, 1]]))
+        if method == JOINT_EDGE_METHOD:
+            row['method_config'] = dict(
+                partitioner='preference-based owner shards with jointly assigned incident social pairs',
+                aggregation='validation-calibrated shard scores, retained SVD and retained diffusion')
+            row['expert_refit_seconds'] = joint_refit_seconds
+            row['scorer_rebuild_seconds'] = update_seconds - joint_refit_seconds
+            row['calibration'] = model.routing_diagnostics
+            selected_weights = model.weights
+            row['aggregation_controls'] = {}
+            for label, weights in (('shards_only', (1., 0., 0.)), ('graph_only', model.graph_only_weights)):
+                model.weights = weights
+                row['aggregation_controls'][label] = dict(
+                    weights=weights, utility=evaluate_deployment(model, retained_data, device))
+            model.weights = selected_weights
         if guide is not None:
             row['method_config'] = dict(partitioner='sparse GPFB-Fast with activity quotas',
                                         repair='mirror social neighbors',
                                         aggregation='normalized pyramid match on retained social graphs')
-        if method in ('sorecremover_partition', MOE_METHOD, GRAPH_MOE_METHOD):
+        if method in OWNER_DIFFUSION_METHODS:
             row['method_config'] = dict(social_weight=SOCIAL_WEIGHT, local_support_prior=LOCAL_SUPPORT_PRIOR)
-        if method in (MOE_METHOD, GRAPH_MOE_METHOD):
-            row['method_config'].update(owner_prior=MOE_OWNER_PRIOR, router_kl_weight=MOE_KL_WEIGHT)
-            row['routing'] = getattr(model, 'routing_diagnostics', {})
-        if method == GRAPH_MOE_METHOD:
-            row['method_config'].update(router_load_weight=GRAPH_MOE_LOAD_WEIGHT)
-            row['shard_interactions'] = [int(np.count_nonzero(owner[raw.train[:, 0]] == shard))
-                                         for shard in range(parts)]
-        if router_ablations:
-            variants = ('owner_only', 'local_router', 'no_load_regularizer', 'no_calibration')
-            row['expert_update_seconds'] = expert_update_seconds
-            row['router_ablations'] = {}
-            for variant in variants:
-                start = time.perf_counter()
-                variant_args = SimpleNamespace(**{**vars(args), 'ablation': variant})
-                variant_model = combine(after, retained_data, method, variant_args, device, guide)
-                synchronize(device)
-                aggregation_seconds = time.perf_counter() - start
-                row['router_ablations'][variant] = dict(
-                    utility=evaluate_deployment(variant_model, retained_data, device),
-                    aggregation_seconds=aggregation_seconds,
-                    update_seconds=expert_update_seconds + aggregation_seconds,
-                    routing=getattr(variant_model, 'routing_diagnostics', {}),
-                )
+        if method in OWNER_DIFFUSION_METHODS:
+            row['calibration'] = model.routing_diagnostics
         results['methods'][method] = row
         atomic_json(args.output, results)
         print(method, row, flush=True)
@@ -844,19 +1154,18 @@ def run(args):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--backbone', choices=['ODSR', 'RecFlow'], default='ODSR')
-    parser.add_argument('--dataset', choices=['yelp2018', 'douban-book', 'recflow-yelp'], required=True)
-    parser.add_argument('--recflow-lr', type=float, default=.001)
+    parser.add_argument('--backbone', choices=['ODSR', 'DiffNet++'], default='ODSR')
+    parser.add_argument('--dataset', choices=['epinions', 'yelp2018', 'douban-book'], required=True)
     parser.add_argument('--seed', type=int, default=42)
     parser.add_argument('--device', default='cuda:0')
+    parser.add_argument('--shard-devices', nargs='+', default=[], metavar='CUDA_DEVICE',
+                        help='Fit independent shards concurrently, with one worker per listed CUDA device')
     parser.add_argument('--fraction', type=float, default=.01)
-    parser.add_argument('--shards', type=int, default=5)
+    parser.add_argument('--shards', type=int, default=10)
     parser.add_argument('--epochs', type=int, default=30)
     parser.add_argument('--aggregation-epochs', type=int, default=10)
-    parser.add_argument('--validation-every', type=int, default=1)
-    parser.add_argument('--methods', nargs='+', choices=('retrain', *METHODS, MOE_METHOD, GRAPH_MOE_METHOD),
-                        default=('retrain', *METHODS))
-    parser.add_argument('--ablation', choices=('one_hop_partition', 'user_balance_only'))
-    parser.add_argument('--router-ablations', action='store_true')
+    parser.add_argument('--validation-every', type=int, default=2)
+    parser.add_argument('--methods', nargs='+', choices=METHODS,
+                        default=(PARTITION_RIDGE_METHOD,))
     parser.add_argument('--output', type=Path, required=True)
     run(parser.parse_args())

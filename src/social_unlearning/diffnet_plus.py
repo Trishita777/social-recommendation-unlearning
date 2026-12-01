@@ -1,7 +1,8 @@
 """DiffNet++ released architecture, explicitly without side attributes.
 
 Reference: PeiJieSun/diffnet cad45d58cc4667bcaa787c8601871eb18963f47a,
-Diffnet++/diffnetplus.py (MIT; vendored under external/DiffNetPlus).
+Diffnet++/diffnetplus.py. This PyTorch port retains the upstream MIT
+license in external/DiffNetPlus/LICENSE.
 Only active prediction parameters are retained. Attribute fusion is absent as
 in the paper's no-attribute setting. The released sigmoid squared-error sum,
 two diffusion layers, trainable edge logits and double-exponential low-level

@@ -27,19 +27,6 @@ def atomic_json(path, obj):
 
 
 def load_data(dataset, seed):
-    if dataset == 'recflow-yelp':
-        import zipfile
-        import pickle
-        path = ROOT/'external/RecFlowData/yelp.zip'
-        if hashlib.sha256(path.read_bytes()).hexdigest() != 'c5e9155f25da2b707f1ceac37588da22ca7e6419efa16fa8daef0eac0d453633':
-            raise ValueError('Unexpected RecFlow Yelp archive')
-        with zipfile.ZipFile(path) as bundle:
-            native = pickle.loads(bundle.read('dataset.pkl'))
-        def pairs(key):
-            return np.column_stack(native[key].tocsr().nonzero()).astype(np.int64)
-        train, val, test, social = (pairs(key) for key in ('train','val','test','trust'))
-        meta = dict(split_hash=digest(np.concatenate([train,[[-1,-1]],val,[[-2,-2]],test])), social_hash=digest(social))
-        return SimpleNamespace(train=train,val=val,test=test,social=social,U=native['userCount'],I=native['itemCount'],meta=meta)
     base = ROOT/'external/ODSR/dataset'/dataset
     files = [base/'train.txt', base/'test.txt', base/('trust.txt' if (base/'trust.txt').exists() else 'links.txt')]
     for p in files:
@@ -96,18 +83,31 @@ def negatives(data, users, rng):
     return n
 
 
+def observed_batch_indices(positives, users):
+    observed = [(row, item) for row, user in enumerate(users) for item in positives[user]]
+    return np.asarray(observed, dtype=np.int64).reshape(-1, 2).T
+
+
 @torch.no_grad()
-def evaluate(model,data,pairs,device):
+def evaluate(model, data, pairs, device, *, recall_only=False):
     model.eval(); U,I=model(); truth=defaultdict(set)
     for u,i in pairs: truth[int(u)].add(int(i))
+    score_batch = getattr(model, "score_batch", None)
     totals=defaultdict(float); ranks={}; n=0
-    for start in range(0,len(truth),128):
-        users=list(truth)[start:start+128]; scores=U[users]@I.T
-        for row,u in enumerate(users):
-            if data.positives[u]: scores[row,list(data.positives[u])]=-torch.inf
+    evaluated_users = list(truth)
+    for start in range(0, len(evaluated_users), 128):
+        users = evaluated_users[start:start+128]
+        scores = U[users] @ I.T if score_batch is None else score_batch(users)
+        observed = observed_batch_indices(data.positives, users)
+        rows, items = torch.as_tensor(observed, device=scores.device)
+        scores[rows, items] = -torch.inf
         ids=scores.topk(min(20,data.item_num),dim=1).indices.cpu().numpy()
         for u,top in zip(users,ids):
-            n+=1; hit=np.array([i in truth[u] for i in top]); row={}
+            n += 1
+            if recall_only:
+                totals['recall@20'] += sum(item in truth[u] for item in top) / len(truth[u])
+                continue
+            hit=np.array([i in truth[u] for i in top]); row={}
             for k in (10,20):
                 h=hit[:k]; denom=min(len(truth[u]),k)
                 row[f'precision@{k}']=float(h.sum()/k); row[f'recall@{k}']=float(h.sum()/len(truth[u]))

@@ -1,0 +1,54 @@
+{
+  "deletion_ratio": 0.01,
+  "shards": 10,
+  "runs": [
+    {
+      "dataset": "epinions",
+      "seed": 42,
+      "deleted_users": 182,
+      "retained_users": 18020,
+      "changed_with_rebuilt_index": 16126,
+      "changed_with_upstream_id": 0
+    },
+    {
+      "dataset": "epinions",
+      "seed": 43,
+      "deleted_users": 182,
+      "retained_users": 18020,
+      "changed_with_rebuilt_index": 16196,
+      "changed_with_upstream_id": 0
+    },
+    {
+      "dataset": "epinions",
+      "seed": 44,
+      "deleted_users": 182,
+      "retained_users": 18020,
+      "changed_with_rebuilt_index": 16256,
+      "changed_with_upstream_id": 0
+    },
+    {
+      "dataset": "yelp2018",
+      "seed": 42,
+      "deleted_users": 459,
+      "retained_users": 45460,
+      "changed_with_rebuilt_index": 40829,
+      "changed_with_upstream_id": 0
+    },
+    {
+      "dataset": "yelp2018",
+      "seed": 43,
+      "deleted_users": 459,
+      "retained_users": 45460,
+      "changed_with_rebuilt_index": 40747,
+      "changed_with_upstream_id": 0
+    },
+    {
+      "dataset": "yelp2018",
+      "seed": 44,
+      "deleted_users": 459,
+      "retained_users": 45460,
+      "changed_with_rebuilt_index": 40970,
+      "changed_with_upstream_id": 0
+    }
+  ]
+}

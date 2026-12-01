@@ -1,0 +1,18 @@
+{
+  "dataset": "yelp2018",
+  "seed": 42,
+  "split_hash": "bbe2191cdef724826b111685271c76978a348e19614c5fd96e330e07c5db4e63",
+  "deletion_hash": "a03eb5ce7ad9ec3c66417a36366cd6ad1e7d31563056b53a49e7178d5aa420d2",
+  "cohorts": {
+    "validation": {
+      "users": 2048,
+      "positives_per_user": 1.83935546875,
+      "mean_log_training_item_popularity": 3.7121424342952807
+    },
+    "test": {
+      "users": 45459,
+      "positives_per_user": 5.5234387030071055,
+      "mean_log_training_item_popularity": 3.4551578540472896
+    }
+  }
+}

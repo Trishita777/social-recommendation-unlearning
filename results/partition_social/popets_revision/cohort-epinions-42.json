@@ -1,0 +1,18 @@
+{
+  "dataset": "epinions",
+  "seed": 42,
+  "split_hash": "86ed2df5c4396fc5226183403f3291485dd1ed70303687c730b594053b5c3ca4",
+  "deletion_hash": "f6cb0d3773ed017fdd153ae7aaa5f2bcfd46469c3da957647fc1f5194a089f17",
+  "cohorts": {
+    "validation": {
+      "users": 2048,
+      "positives_per_user": 1.6904296875,
+      "mean_log_training_item_popularity": 2.5721919676271976
+    },
+    "test": {
+      "users": 17736,
+      "positives_per_user": 3.4852841677943167,
+      "mean_log_training_item_popularity": 2.64877285441416
+    }
+  }
+}

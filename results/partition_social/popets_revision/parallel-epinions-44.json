@@ -1,0 +1,42 @@
+{
+  "dataset": "epinions",
+  "backbone": "DiffNet++",
+  "seed": 44,
+  "split_hash": "e6c7589e443a5c513d9c5f435846c5d980a70fad08ad8439bcd63a0f5b920f45",
+  "social_hash": "a66c09bf01454c3ea4489961a013f137e9548f9d3f0fa5db88eeb94641807db4",
+  "deletion_hash": "6544a55f2de819f2f0ca60ed9ebb5e8df0931ac3d0907278f3bdde6e7d82d49f",
+  "host": "server-1",
+  "torch_version": "2.13.0+cu130",
+  "1": {
+    "wall_seconds": 68.96969363698736,
+    "expert_seconds": 35.96431719395332,
+    "utility": {
+      "precision@10": 0.016023906179521933,
+      "recall@10": 0.04694910721718708,
+      "map@10": 0.020774799467098034,
+      "ndcg@10": 0.03609620023277364,
+      "precision@20": 0.012130694632386176,
+      "recall@20": 0.0691065675767551,
+      "map@20": 0.02195528350042292,
+      "ndcg@20": 0.04269836641488831,
+      "evaluated_users": 17736
+    },
+    "sum_fit_seconds": 34.40633860975504
+  },
+  "2": {
+    "wall_seconds": 33.373084573075175,
+    "expert_seconds": 27.94979892903939,
+    "utility": {
+      "precision@10": 0.016023906179521933,
+      "recall@10": 0.04694910721718708,
+      "map@10": 0.020774799467098034,
+      "ndcg@10": 0.03609620023277364,
+      "precision@20": 0.012130694632386176,
+      "recall@20": 0.0691065675767551,
+      "map@20": 0.02195528350042292,
+      "ndcg@20": 0.04269836641488831,
+      "evaluated_users": 17736
+    },
+    "sum_fit_seconds": 42.317149272188544
+  }
+}

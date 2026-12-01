@@ -1,0 +1,41 @@
+{
+  "completion": "complete",
+  "backbone": "DiffNet++",
+  "dataset": "epinions",
+  "seed": 44,
+  "fraction": 0.005,
+  "shards": 10,
+  "deleted_users": 91,
+  "host": "server-1",
+  "torch_version": "2.13.0+cu130",
+  "gpu": "NVIDIA H100 NVL",
+  "deletion_hash": "cc570d3329755067a7590cf493aa9f147de19f4d596ca9cc519c39bf3baed764",
+  "split_hash": "e6c7589e443a5c513d9c5f435846c5d980a70fad08ad8439bcd63a0f5b920f45",
+  "social_hash": "a66c09bf01454c3ea4489961a013f137e9548f9d3f0fa5db88eeb94641807db4",
+  "affected_shards": 10,
+  "refitted_shards": 10,
+  "retrain": {
+    "precision@10": 0.016144051158355165,
+    "recall@10": 0.04861938160727017,
+    "map@10": 0.02086539191029229,
+    "ndcg@10": 0.03646275806791425,
+    "precision@20": 0.012430582823807193,
+    "recall@20": 0.07400321868549639,
+    "map@20": 0.02236467913469595,
+    "ndcg@20": 0.04407150016257958,
+    "evaluated_users": 17827
+  },
+  "ridge": {
+    "precision@10": 0.016149660627138674,
+    "recall@10": 0.04761207593502566,
+    "map@10": 0.02101216910582454,
+    "ndcg@10": 0.03648226045688459,
+    "precision@20": 0.01223705615078259,
+    "recall@20": 0.0701269690684123,
+    "map@20": 0.022197383771493103,
+    "ndcg@20": 0.04316234159700758,
+    "evaluated_users": 17827
+  },
+  "retrain_seconds": 43.76685367099708,
+  "ridge_seconds": 39.28880355000729
+}

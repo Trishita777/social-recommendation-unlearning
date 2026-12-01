@@ -1,0 +1,60 @@
+{
+  "completion": "complete",
+  "backbone": "DiffNet++",
+  "dataset": "yelp2018",
+  "seed": 42,
+  "fraction": 0.01,
+  "deleted_users": 459,
+  "deletion_hash": "a03eb5ce7ad9ec3c66417a36366cd6ad1e7d31563056b53a49e7178d5aa420d2",
+  "split_hash": "bbe2191cdef724826b111685271c76978a348e19614c5fd96e330e07c5db4e63",
+  "social_hash": "bf24881d35b20685ade7b4eeb8b1fcee1cdd7c1874a99be3d58306b4b5a227b5",
+  "validation_every": 2,
+  "learning_rate": 0.008,
+  "training": {
+    "epochs": 30,
+    "best_epoch": 20,
+    "optimizer_steps": 2670,
+    "best_validation_recall_at_20": 0.08246174505632364,
+    "stopped_on_patience": false
+  },
+  "baseline_runner_sha256": "e433fca7bb93d33df11442ec61e2dd320c04a91882700b6c6b3f7b9ba537345d",
+  "backbone_source_sha256": "556e0865e85d0f810d6766c48425965b6c3188f148cfb4ae89d1b523a14a5b96",
+  "audit_source_sha256": "25fc00605a6c9891c583a2f5ec6dd3aed94372aa649610121c001b06a2ff52f7",
+  "validation_trace": {
+    "1": 0.03883311043103828,
+    "2": 0.050527261337898095,
+    "4": 0.06283386229469935,
+    "6": 0.07248854787064767,
+    "8": 0.07846628091997782,
+    "10": 0.07995467649741336,
+    "12": 0.08056872533330424,
+    "14": 0.08087729259911237,
+    "16": 0.08126538988566509,
+    "18": 0.08143218820317441,
+    "20": 0.08246174505632364,
+    "22": 0.08235768393856471,
+    "24": 0.08170741277668835,
+    "26": 0.08071907440956871,
+    "28": 0.08155108150108914,
+    "30": 0.08149793014214551
+  },
+  "budgets": {
+    "30": {
+      "best_epoch": 20,
+      "validation_recall_at_20": 0.08246174505632364,
+      "utility": {
+        "precision@10": 0.015625068743264876,
+        "recall@10": 0.031289105291950246,
+        "map@10": 0.011847652294902419,
+        "ndcg@10": 0.02614499580642322,
+        "precision@20": 0.0133845883103457,
+        "recall@20": 0.05346906321656189,
+        "map@20": 0.013196476184857826,
+        "ndcg@20": 0.03415491766784009,
+        "evaluated_users": 45459
+      },
+      "fit_seconds": 147.86746687814593,
+      "peak_gpu_bytes": 1061974016
+    }
+  }
+}
