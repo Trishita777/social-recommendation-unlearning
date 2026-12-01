@@ -1,6 +1,6 @@
 # SoRecremover
 
-This repository accompanies *SoRecremover: User-Level Unlearning in Social Recommendation*. A deletion request removes a user's item interactions and social links. SoRecremover refits the affected shard models and rebuilds the shared scorer, since a deleted interaction can also change recommendations for users in other shards.
+This repository accompanies *SoRecremover: User-Level Unlearning in Social Recommendation*. Deleting an account can change another user's recommendations even if the two users had no social link. Their shard models contribute to a shared scorer that pools evidence about the same items. SoRecremover removes the account's item interactions and social links, refits the affected shard models, and rebuilds that scorer from retained interactions.
 
 The paper evaluates **DiffNet++ and ODSR on Epinions and Yelp2018**. You can inspect the reported results in the browser, regenerate them from the recorded runs on a CPU, or download the data and fit the models yourself.
 
