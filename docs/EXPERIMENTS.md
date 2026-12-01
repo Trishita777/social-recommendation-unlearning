@@ -2,9 +2,19 @@
 
 The primary benchmark crosses two backbones (DiffNet++ and ODSR), two datasets (Epinions and Yelp2018), and seeds 42, 43 and 44. Each 1% request removes the selected users, their item interactions and their incident social links. The main shard configuration has ten shards. The reported rankings use held-out test interactions for retained users. Score blending and checkpoint selection use validation data.
 
-The result exporter writes the paper’s Table 1, Table 4 and main ablation table to `regenerated/main-benchmark-table.tex`, `regenerated/main-timing-table.tex` and `regenerated/main-ablation-table.tex`. The four [published CSV summaries](../results/paper) match the exporter’s outputs of the same names. Ranking scores and changes in the CSVs are on a 0–1 scale. The main ablation table expresses changes in percentage points.
+## Match paper tables to generated files
 
-For Table 4, the exporter uses the 12 uniform 1% deletion pairs from `owner_ridge_deletion_sweep/`. In `main-timing.csv`, each numeric seed identifies one pair. Each `Mean` row averages the three elapsed times for each method and the three within-seed time ratios separately. Table 8 gives the records removed by each seed’s deletion request. Rebuild its counts from the downloaded data with `python scripts/verify_popets_artifact.py --output regenerated` and read `regenerated/dataset-and-deletion-counts.csv`.
+Run the [README reproduction commands](../README.md) from the repository root. The paths below are relative to `regenerated/`. The [four published CSV summaries](../results/paper/) match the exporter’s outputs of the same names.
+
+| Paper table | Generated files | What to check |
+| --- | --- | --- |
+| 1 · Main rankings | `main-benchmark-table.tex`, `primary-benchmark.csv`, `primary-benchmark-runs.csv` | Means over three seeds and the per-seed scores for each method. |
+| 2–3 · Retraining comparisons | `matched-scorer-results.tex`, `reuse-check-results.tex` | Table 2 gives the available paired runs under shared scoring. Table 3 compares refitting one shard with refitting ten on Epinions. |
+| 4 · Unlearning time | `main-timing-table.tex`, `main-timing.csv` | Each numeric seed identifies two runs on the same deletion request and GPU. Each mean ratio averages the three within-seed time ratios. |
+| 5 · Component and partition ablations | `main-ablation-table.tex`, `component-and-partition-ablation.csv`, `component-and-partition-ablation-runs.csv` | The CSVs express recall and changes on a 0–1 scale. The paper expresses changes in percentage points. |
+| 6–7 · Attribution and cross-shard links | `matched-attribution-results.tex`, `cross-shard-edge.csv` | Table 6 compares the added scores and the grouping rule on Epinions. Table 7 tests scoring variants with cross-shard social links on both datasets. |
+| 8 · Records removed | `dataset-and-deletion-counts.csv` | Download the six data files and run `python scripts/verify_popets_artifact.py --output regenerated` to reconstruct the counts for each seed. |
+| 9–10 · User deletion ratios | `user-deletion-ratios.csv`, `partition-baseline-ratios.csv` | Table 9 covers both backbones and datasets. Table 10 uses the six DiffNet++/Epinions ratios. |
 
 ## Which command reproduces which comparison?
 

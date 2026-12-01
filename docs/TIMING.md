@@ -1,6 +1,6 @@
 # Interpreting the timing results
 
-All times are elapsed seconds. A pair uses the same dataset, split, deleted users and GPU for both methods. For each condition the paper averages method times across runs and computes the time ratio within each pair before averaging ratios. Test ranking and the original model setup are outside the timed updates. The benchmark ran on shared GPUs. The artifacts do not measure concurrent work on the server throughout each run.
+All times are wall-clock seconds. In Table 4, a timing pair is one Retrain run and one SoRecremover run with the same backbone, data split, deleted users, and GPU. For example, at seed 42 on DiffNet++ and Epinions, `39.6 / 44.5 = 0.89` after rounding. SoRecremover took about 11% less time on that request. For each backbone and dataset the paper computes the ratio separately for each seed, then averages those three ratios. Test ranking and the original model setup are outside the timer. The GPUs were shared, and the records do not measure concurrent server load. [Seed-level times](../results/paper/main-timing.csv)
 
 | Experiment | Deletion and reference | Timer and order |
 | --- | --- | --- |
