@@ -19,7 +19,7 @@ Run each script from the repository root. The `--help` output gives the full arg
 | Effect of rebuilding the user index before hashing | `audit_hash_index.py` | `hash_index_audit/aggregate.json` |
 | Learning rate, epoch budget and rescoring | `run_diffnet_training_budget.py`, `run_diffnet_scorer_audit.py`, `run_popets_retrain_rate.py` | `diffnet_epinions_retrain_audit/`, `diffnet_yelp2018_retrain_audit/`, `diffnet_retraining_extension/`, `diffnet_scorer_audit/`, `popets_revision/` |
 | Standalone ridge catalog and inverse updates | `run_popets_ridge_audit.py` | `popets_revision/ridge-audit-*.json` |
-| Cross-shard social links and shard-only versus collaborative predictions | `run_partition_social.py --methods sorecremover_joint_edges` | `joint_edges/` |
+| Social links between shards. Table 7 compares shard predictions, global scores from low-rank reconstruction and diffusion, and their combination. | `run_partition_social.py --methods sorecremover_joint_edges` | `joint_edges/` |
 | Sequential versus two-worker shard retraining; validation/test cohort comparison | `run_popets_parallel.py`; `profile_popets_validation.py` | `popets_revision/` |
 
 ### Benchmark and ablations

@@ -1,13 +1,13 @@
 # SoRecremover
 
-Research code for *SoRecremover: User-Level Unlearning in Social Recommendation*. A deletion removes a user’s item interactions and social links. SoRecremover refits the affected shard models and rebuilds a shared scorer using retained interactions. The experiments use DiffNet++ and ODSR on Epinions and Yelp2018.
+Research code for *SoRecremover: User-Level Unlearning in Social Recommendation*. Each user’s interaction history belongs to one shard. When an account is deleted, SoRecremover removes its interactions and social links and refits the affected shard models. It also rebuilds the shared scorer because other users’ recommendations can depend on the same items. The experiments use DiffNet++ and ODSR on Epinions and Yelp2018.
 
 ## Results by research question
 
 | Paper section | Question | Results |
 | --- | --- | --- |
 | RQ1 · Recommendation utility | How well does SoRecremover rank items for retained users compared with Retrain and the partitioned baselines? | [Recall and NDCG for all seven methods](results/paper/primary-benchmark.csv) |
-| RQ2 · Unlearning efficiency | When does reusing shards save time, and how closely do the rankings match refitting all shards with fixed groups and catalog? | [Table 4 times and paired ratios](results/paper/main-timing.csv) · [Single-shard runs and timing protocols](docs/TIMING.md) |
+| RQ2 · Unlearning efficiency | When does shard reuse save time? How closely do its rankings match those from refitting every shard under the original groups and catalog? | [Table 4 times and paired ratios](results/paper/main-timing.csv) · [Single-shard runs and timing protocols](docs/TIMING.md) |
 | RQ3 · Ablation studies | How do the scoring components, user groups and shard count affect ranking? | [All component and partition comparisons](results/paper/component-and-partition-ablation.csv) |
 | RQ4 · User deletion ratio | How do ranking, unlearning time and shard coverage change as more users request deletion? | [Results at each deletion ratio](results/paper/user-deletion-ratios.csv) |
 
@@ -39,9 +39,9 @@ python scripts/run_partition_social.py --backbone ODSR --dataset epinions \
 
 ## What the comparisons establish
 
-At 1% user deletion, SoRecremover has the highest mean Recall and NDCG among the evaluated partitioned methods on both primary datasets with both backbones. On Epinions, adding the shared scoring stages to UltraRE closes most of the Recall@20 gap. Rankings are close under learned and hashed user groups. The interaction-only comparisons do not establish a consistent benefit from adding social information to the partitioner.
+At 1% user deletion, SoRecremover leads the five partitioned baselines in mean Recall and NDCG for all four backbone–dataset combinations. On Epinions, adding the low-rank, diffusion, and ridge scores to UltraRE closes 94–98% of its mean Recall@20 gap to SoRecremover. Replacing learned groups with hashed groups changes mean Recall@20 by 0.08–0.22 percentage points on Epinions. The interaction-only comparisons leave the ranking benefit of social partitioning uncertain.
 
-Shard reuse is compared with retraining every shard under the **original user groups and item catalog**. Both can reflect deleted records. In a six-request audit, hashing rebuilt integer user indices moved about 89.9% of retained users to a different shard on each dataset. Hashing unchanged upstream user identifiers moved none. This check measures shard membership. The paper verifies model scores and recommendations. Privacy leakage from released scores remains unmeasured. Timing ratios apply to pairs within their stated protocol.
+**Retrain** fits one model on all retained data and serves as the gold standard for ranking quality and unlearning time. The shard-reuse check answers a different question. It compares rankings from reusing unaffected models with rankings from refitting every shard under the **original groups and item catalog**. Both the groups and the catalog can reflect deleted records. In a six-request audit, hashing rebuilt integer user indices moved about 89.9% of retained users to a different shard on each dataset. Hashing unchanged upstream identifiers moved none. The audit measures shard membership. Whether an observer can infer a user’s participation or deletion from the released scores remains unmeasured.
 
 ## Repository contents
 
