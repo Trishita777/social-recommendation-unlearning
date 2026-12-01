@@ -29,11 +29,7 @@ def seed_everything(seed: int = 2025):
 def _resolve_dataset_path(dataset: str) -> str:
     curr = os.path.dirname(os.path.abspath(__file__))
 
-    folder = dataset
-    if dataset.lower() == "douban-book":
-        folder = "douban-book"
-    elif dataset.lower() == "yelp2018":
-        folder = "yelp2018"
+    folder = dataset.lower() if dataset.lower() in ("epinions", "yelp2018") else dataset
 
     roots = []
     env_root = os.environ.get("SELFREC_DATA_ROOT", "").strip()

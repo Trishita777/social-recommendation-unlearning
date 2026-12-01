@@ -70,12 +70,6 @@ def main():
                         if record["assignment_hash"] != assignment_hash:
                             raise ValueError(f"Shard assignment differs from {path.name}")
                         reuse_checked += 1
-    for seed in (42, 43, 44):
-        path = revision / f"paired-DiffNet++-douban-book-{seed}.json"
-        raw = load_data("douban-book", seed)
-        order = np.random.default_rng(seed + 10000).permutation(raw.U)
-        verify_record(path, raw, digest(np.sort(order[:round(.01 * raw.U)])))
-        paired_checked += 1
     if args.output:
         args.output.mkdir(parents=True, exist_ok=True)
         write_csv(args.output, "dataset-and-deletion-counts.csv", counts)

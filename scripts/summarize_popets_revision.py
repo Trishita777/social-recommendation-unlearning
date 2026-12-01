@@ -9,14 +9,11 @@ from math import prod, sqrt
 from statistics import mean, stdev
 
 from benchmark_results import (
-    ABLATION_VARIANTS, METRICS, METHODS, ablation_results, deletion_results,
-    primary_results, ridge_run, scorer_results, write_csv,
+    ABLATION_VARIANTS, BACKBONES, DATASETS, METHODS, METRICS, SEEDS,
+    ablation_results, deletion_results, primary_results, ridge_run, scorer_results, write_csv,
 )
 from run_partition_deletion_sweep import comparison_rows
 
-SEEDS = (42, 43, 44)
-BACKBONES = ("DiffNet++", "ODSR")
-DATASETS = {"epinions": "Epinions", "yelp2018": "Yelp2018"}
 PAIRED_95 = 4.302652729696142  # Two-sided Student-t critical value with two degrees of freedom.
 
 
@@ -130,6 +127,40 @@ def main_ablation_table(summary, output):
           r"Ablations at 1\% user deletion. Full gives mean Recall@20 (\%). Each other row gives the "
           r"mean paired change from Full in percentage points over the same three seeds. "
           r"Negative values indicate lower recall.", header, rows, "lrrrr", wide=False)
+
+
+def main_timing_table(sweep, output):
+    lines = [
+        r"\begin{table}[t]", r"\centering\small",
+        r"\caption{Wall-clock seconds at 1\% user deletion. Each pair ran on the same GPU with Retrain first. "
+        r"Underlined times give the gold standard, Retrain, which uses native scoring for ODSR. "
+        r"Mean ratios average the three seedwise ratios.}\label{tab:benchmark-cost}",
+        r"\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrrr@{}}\toprule",
+        r" & & \multicolumn{3}{c}{Paired updates} \\", r"\cmidrule(lr){3-5}",
+        r"Dataset & Seed & SoRecremover ($S$) & Retrain ($R$) & $S/R$ \\", r"\midrule",
+    ]
+    csv_rows = []
+    fields = ("ridge_seconds", "retrain_seconds", "time_ratio")
+    for backbone in BACKBONES:
+        if csv_rows:
+            lines.append(r"\midrule")
+        lines.append(rf"\multicolumn{{5}}{{@{{}}l}}{{\textit{{{backbone}}}}} \\")
+        for dataset_index, (ds, dataset) in enumerate(DATASETS.items()):
+            runs = [r for r in sweep if (r["backbone"], r["dataset"], r["fraction"]) == (backbone, ds, .01)]
+            if [r["seed"] for r in runs] != list(SEEDS):
+                raise ValueError(f"Expected seeds {SEEDS} for {backbone} on {dataset}")
+            if dataset_index:
+                lines.append(r"\addlinespace")
+            summary = {"seed": "Mean", **{key: mean(run[key] for run in runs) for key in fields}}
+            for index, row in enumerate([*runs, summary]):
+                ours, retrain, ratio = (row[key] for key in fields)
+                label = rf"\multirow{{{len(runs) + 1}}}{{*}}{{{dataset}}}" if index == 0 else ""
+                lines.append(rf"{label} & {row['seed']} & {ours:.1f} & \underline{{{retrain:.1f}}} & {ratio:.2f} \\")
+                csv_rows.append({"backbone": backbone, "dataset": dataset, "seed": row["seed"],
+                                 "sorecremover_seconds": ours, "retrain_seconds": retrain, "time_ratio": ratio})
+    lines += [r"\bottomrule\end{tabular*}", r"\end{table}"]
+    (output / "main-timing-table.tex").write_text("\n".join(lines) + "\n")
+    write_csv(output, "main-timing.csv", csv_rows)
 
 
 def intervals(root, output):
@@ -293,7 +324,7 @@ def attribution(root, output):
 
 def matched_comparisons(root):
     revision = root / "popets_revision"
-    for ds, label in (DATASETS | {"douban-book": "Douban-Book"}).items():
+    for ds, label in DATASETS.items():
         for backbone in BACKBONES:
             paths = [revision / f"paired-{backbone}-{ds}-{seed}.json" for seed in SEEDS]
             runs = []
@@ -316,26 +347,34 @@ def paired_effects(runs):
 
 
 def matched_timing(root, output):
-    rows = []
+    ranking_rows, timing_rows = [], []
     for label, backbone, runs in matched_comparisons(root):
-        partitioned = [run["sorecremover"] for run in runs]
-        monolithic = [run["retrain"] for run in runs]
-        pipelines = (partitioned, monolithic)
-        metrics = [mean(row["utility"]["recall@20"] for row in values) for values in pipelines]
-        native = mean(row["native"]["recall@20"] for row in monolithic)
-        times = [mean(row["seconds"] for row in values) for values in pipelines]
+        setting = f"{label}, {backbone}"
+        ours = [run["sorecremover"] for run in runs]
+        retrain = [run["retrain"] for run in runs]
+        native = mean(row["native"]["recall@20"] for row in retrain)
+        recall_s, recall_r = [mean(row["utility"]["recall@20"] for row in group) for group in (ours, retrain)]
+        time_s, time_r = [mean(row["seconds"] for row in group) for group in (ours, retrain)]
         deltas, ratios = paired_effects(runs)
-        rows.append([label, backbone, str(len(runs)), f"{native:.5f}",
-                     *(f"{value:.5f}" for value in metrics),
-                     *(f"{value:.1f}" for value in times),
-                     interval(deltas) if len(runs) == 3 else "---", f"{mean(ratios):.2f}"])
-    if rows:
-        table(output, "matched-scorer-results.tex", "tab:matched-scorer",
-              r"SoRecremover (S) and Retrain (R) with the same scoring stages at 1\% user deletion. "
-              r"Native, S, and R report Recall@20. $\Delta$ is the exploratory 95\% paired interval for "
-              r"S minus R. Dashes mark pilot comparisons.",
-              r"Dataset & Backbone & Runs & Native & $S$ & $R$ & S time (s) & R time (s) & $\Delta$ & Time ratio",
-              rows, "llrrrrrrcr")
+        ranking_rows.append(rf"{setting} & {len(runs)} & \underline{{{native:.5f}}} & "
+                            rf"{recall_s:.5f} & \underline{{{recall_r:.5f}}} \\")
+        uncertainty = interval(deltas) if len(runs) == len(SEEDS) else "---"
+        timing_rows.append(rf"{setting} & {time_s:.1f} & \underline{{{time_r:.1f}}} & "
+                           rf"{mean(ratios):.2f} & {uncertainty} \\")
+    if ranking_rows:
+        start = r"\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrrr@{}}"
+        lines = [r"\begin{table}[!tbp]", r"\centering\small\setlength{\tabcolsep}{3pt}",
+                 r"\caption{Separate fits at 1\% deletion. Both SoRecremover ($S$) and Retrain ($R$) rebuild "
+                 r"the shared scorer inside the timer. Order alternates by seed. Native gives Retrain's backbone "
+                 r"Recall@20. $\Delta$ is the exploratory 95\% paired interval for $S-R$ in Recall@20. Dashes "
+                 r"mark pilots. Underlined values mark the gold standard, Retrain.}\label{tab:matched-scorer}",
+                 start, r"\toprule", r" &  & \multicolumn{3}{c}{Recall@20} \\", r"\cmidrule(lr){3-5}",
+                 r"Dataset, backbone & Runs & Native & $S$ & $R$ \\", r"\midrule", *ranking_rows,
+                 r"\bottomrule", r"\end{tabular*}", r"\par\smallskip", start, r"\toprule",
+                 r" & \multicolumn{2}{c}{Time (s)} &  &  \\", r"\cmidrule(lr){2-3}",
+                 r"Dataset, backbone & $S$ & $R$ & $S/R$ & $\Delta$ \\", r"\midrule", *timing_rows,
+                 r"\bottomrule", r"\end{tabular*}", r"\end{table}"]
+        (output / "matched-scorer-results.tex").write_text("\n".join(lines) + "\n")
 
 
 def numerical_checks(root, output):
@@ -845,7 +884,7 @@ if __name__ == "__main__":
     main_ranking_table(ranking, args.output)
     main_ablation_table(ablation_results(args.results, args.output), args.output)
     scorer_results(args.results, args.output)
-    deletion_results(args.results, args.output)
+    main_timing_table(deletion_results(args.results, args.output), args.output)
     baseline_rows = comparison_rows(args.results / "partition_baseline_deletion_sweep",
                                     args.results / "owner_ridge_deletion_sweep", args.results)
     if any(row["paired_seeds"] != len(SEEDS) for row in baseline_rows):

@@ -324,8 +324,7 @@ def run(args):
     keep = np.setdiff1d(users, deleted)
     cfg = dict(seed=args.seed, lr=.001, emb_size=64, n_layer=3, tau=.2, reg=0., batch_size=2048)
     if args.backbone == "ODSR":
-        eps, ssl, dropout = {"epinions": (.46, .18, .14), "yelp2018": (.54, .43, .17),
-                             "douban-book": (.57, .58, .01)}[args.dataset]
+        eps, ssl, dropout = {"epinions": (.46, .18, .14), "yelp2018": (.54, .43, .17)}[args.dataset]
         cfg.update(eps=eps, ssl_reg=ssl, dropout=dropout)
     matrix = indexed_matrix(raw)
     owner = social_partition(raw, args, matrix)
@@ -357,7 +356,7 @@ def run(args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--backbone", choices=("DiffNet++", "ODSR"), required=True)
-    parser.add_argument("--dataset", choices=("epinions", "yelp2018", "douban-book"), required=True)
+    parser.add_argument("--dataset", choices=("epinions", "yelp2018"), required=True)
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--mode", choices=(
         "paired", "attribution", "scope", "reuse", "partition-variation", "neighbor-ranking",

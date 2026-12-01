@@ -1,6 +1,15 @@
 # SoRecremover
 
-Research code for *SoRecremover: User-Level Unlearning in Social Recommendation*. A deletion removes a user’s item interactions and social links. SoRecremover refits the affected shard models and rebuilds a shared scorer using retained interactions. The main experiments use DiffNet++ and ODSR on Epinions and Yelp2018. Douban-Book is a supplementary DiffNet++ comparison.
+Research code for *SoRecremover: User-Level Unlearning in Social Recommendation*. A deletion removes a user’s item interactions and social links. SoRecremover refits the affected shard models and rebuilds a shared scorer using retained interactions. The experiments use DiffNet++ and ODSR on Epinions and Yelp2018.
+
+## Results by research question
+
+| Paper section | Question | Results |
+| --- | --- | --- |
+| RQ1 · Recommendation utility | How well does SoRecremover rank items for retained users compared with Retrain and the partitioned baselines? | [Recall and NDCG for all seven methods](results/paper/primary-benchmark.csv) |
+| RQ2 · Unlearning efficiency | When does reusing shards save time, and how closely do the rankings match refitting all shards with fixed groups and catalog? | [Table 4 times and paired ratios](results/paper/main-timing.csv) · [Single-shard runs and timing protocols](docs/TIMING.md) |
+| RQ3 · Ablation studies | How do the scoring components, user groups and shard count affect ranking? | [All component and partition comparisons](results/paper/component-and-partition-ablation.csv) |
+| RQ4 · User deletion ratio | How do ranking, unlearning time and shard coverage change as more users request deletion? | [Results at each deletion ratio](results/paper/user-deletion-ratios.csv) |
 
 ## Reproduce the reported results
 
@@ -42,7 +51,8 @@ Shard reuse is compared with retraining every shard under the **original user gr
 | `src/social_unlearning/` | Backbone implementation used by the runners |
 | `external/DiffNetPlus/LICENSE` | Upstream license for the DiffNet++ port |
 | `external/ODSR/` | ODSR implementation and upstream license |
+| `results/paper/` | CSV tables for the four research questions, browsable on GitHub |
 | `results/partition_social/` | Recorded benchmark, ablation, timing and verification results |
-| `DATA_SHA256SUMS` | Checksums for the nine upstream dataset files |
+| `DATA_SHA256SUMS` | Checksums for the six upstream dataset files |
 
 The social-backbone experiments adapt the published partitioning methods to a common deletion protocol. The EEMU adaptation uses standard backbone training and direct score averaging. The published EEMU method uses meta-training and inference-time adaptation. For the original implementations and dataset distribution, see [RecEraser](https://github.com/chenchongthu/Recommendation-Unlearning), [UltraRE](https://github.com/ZhangYizhao/UltraRE), [EEMU](https://github.com/alshabae/EEMU), and [ODSR](https://github.com/Rongfeng-Guo/ODSR-KDD-2026).

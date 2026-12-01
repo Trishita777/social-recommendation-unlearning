@@ -2,7 +2,9 @@
 
 The primary benchmark crosses two backbones (DiffNet++ and ODSR), two datasets (Epinions and Yelp2018), and seeds 42, 43 and 44. Each 1% request removes the selected users, their item interactions and their incident social links. The main shard configuration has ten shards. The reported rankings use held-out test interactions for retained users. Score blending and checkpoint selection use validation data.
 
-The result exporter writes the paper’s two-column Table 1 to `regenerated/main-benchmark-table.tex`. It also writes the main Results section’s ablation table to `regenerated/main-ablation-table.tex`. Both use the same per-seed records as the CSV summaries.
+The result exporter writes the paper’s Table 1, Table 4 and main ablation table to `regenerated/main-benchmark-table.tex`, `regenerated/main-timing-table.tex` and `regenerated/main-ablation-table.tex`. The four [published CSV summaries](../results/paper) match the exporter’s outputs of the same names. Ranking scores and changes in the CSVs are on a 0–1 scale. The main ablation table expresses changes in percentage points.
+
+For Table 4, the exporter uses the 12 uniform 1% deletion pairs from `owner_ridge_deletion_sweep/`. In `main-timing.csv`, each numeric seed identifies one pair. Each `Mean` row averages the three elapsed times for each method and the three within-seed time ratios separately. Table 8 gives the records removed by each seed’s deletion request. Rebuild its counts from the downloaded data with `python scripts/verify_popets_artifact.py --output regenerated` and read `regenerated/dataset-and-deletion-counts.csv`.
 
 ## Which command reproduces which comparison?
 
@@ -51,7 +53,7 @@ python scripts/audit_hash_index.py --output rerun/hash-index.json
 
 | Mode | What changes |
 | --- | --- |
-| `paired` | Both SoRecremover and Retrain fit the same scoring components and each chooses its own blend weights. The supplementary Douban-Book comparison uses DiffNet++. |
+| `paired` | Both SoRecremover and Retrain fit the same scoring components and each chooses its own blend weights. |
 | `attribution` | On Epinions, add scoring to the same fitted UltraRE models or change only how SoRecremover forms groups. |
 | `reuse` | Refit one affected shard or all ten under the original mapping, then compare scores and ordered lists for every retained user. |
 | `scope`, `partition-variation`, `assignment-payoff` | Count affected shards, separate membership changes after deletion from variation across restarts, or count social links whose endpoints share a shard. These modes can run on CPU. |
