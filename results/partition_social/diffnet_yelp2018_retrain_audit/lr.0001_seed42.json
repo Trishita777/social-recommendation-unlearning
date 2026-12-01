@@ -1,0 +1,63 @@
+{
+  "backbone": "DiffNet++",
+  "dataset": "yelp2018",
+  "seed": 42,
+  "fraction": 0.01,
+  "shards": 10,
+  "epochs": 30,
+  "aggregation_epochs": 10,
+  "validation_every": 2,
+  "split_hash": "bbe2191cdef724826b111685271c76978a348e19614c5fd96e330e07c5db4e63",
+  "deleted_users": 459,
+  "deletion_hash": "a03eb5ce7ad9ec3c66417a36366cd6ad1e7d31563056b53a49e7178d5aa420d2",
+  "social_hash": "bf24881d35b20685ade7b4eeb8b1fcee1cdd7c1874a99be3d58306b4b5a227b5",
+  "gpu": "NVIDIA H100 NVL",
+  "device": "cuda:1",
+  "shard_devices": [],
+  "source_sha256": "e433fca7bb93d33df11442ec61e2dd320c04a91882700b6c6b3f7b9ba537345d",
+  "completion": "complete",
+  "methods": {
+    "retrain": {
+      "utility": {
+        "precision@10": 0.01039178160540333,
+        "recall@10": 0.020847382225433017,
+        "map@10": 0.008230723851395585,
+        "ndcg@10": 0.017801434272681833,
+        "precision@20": 0.009078510305991053,
+        "recall@20": 0.03600154429755829,
+        "map@20": 0.009090238326016964,
+        "ndcg@20": 0.023270096489287836,
+        "evaluated_users": 45459
+      },
+      "partition_seconds": 0.0,
+      "original_setup_seconds": null,
+      "update_seconds": 125.09903902898077,
+      "test_seconds": 2.1050030250044074,
+      "peak_gpu_bytes": 1059959296,
+      "affected_shards": 1,
+      "shard_users": [
+        45919
+      ],
+      "original_training": [],
+      "update_training": [
+        {
+          "shard": 0,
+          "users": 45460,
+          "epochs": 30,
+          "best_epoch": 14,
+          "optimizer_steps": 2670,
+          "best_validation_recall_at_20": 0.04910049300515438,
+          "stopped_on_patience": false
+        }
+      ],
+      "within_shard_social_edge_fraction": 1.0
+    }
+  },
+  "backbone_source_sha256": "556e0865e85d0f810d6766c48425965b6c3188f148cfb4ae89d1b523a14a5b96",
+  "backbone_recipe": {
+    "dimension": 64,
+    "learning_rate": 0.0001,
+    "users_per_batch": 512,
+    "negative_draws": 8
+  }
+}

@@ -1,0 +1,157 @@
+{
+  "backbone": "ODSR",
+  "dataset": "epinions",
+  "seed": 42,
+  "method": "sorecremover_partition_ridge",
+  "utility": {
+    "precision@10": 0.01639039242219221,
+    "recall@10": 0.048699476841652996,
+    "map@10": 0.02153218727736087,
+    "ndcg@10": 0.03716868455545394,
+    "precision@20": 0.012398511502029839,
+    "recall@20": 0.07012572460891235,
+    "map@20": 0.022674395253291426,
+    "ndcg@20": 0.04363762658790712,
+    "evaluated_users": 17736
+  },
+  "update_seconds": 86.17533198700403,
+  "expert_refit_seconds": 81.92477152700303,
+  "scorer_rebuild_seconds": 4.250560460000997,
+  "test_seconds": 2.980456041987054,
+  "peak_gpu_bytes": 6203236864,
+  "affected_shards": 10,
+  "update_training": [
+    {
+      "shard": 0,
+      "users": 1803,
+      "epochs": 30,
+      "best_epoch": 10,
+      "optimizer_steps": 300,
+      "best_validation_recall_at_20": 0.025169334975369457,
+      "stopped_on_patience": true
+    },
+    {
+      "shard": 1,
+      "users": 1799,
+      "epochs": 30,
+      "best_epoch": 16,
+      "optimizer_steps": 300,
+      "best_validation_recall_at_20": 0.09381627931842261,
+      "stopped_on_patience": false
+    },
+    {
+      "shard": 2,
+      "users": 1798,
+      "epochs": 30,
+      "best_epoch": 10,
+      "optimizer_steps": 480,
+      "best_validation_recall_at_20": 0.05379684365164634,
+      "stopped_on_patience": true
+    },
+    {
+      "shard": 3,
+      "users": 1809,
+      "epochs": 30,
+      "best_epoch": 16,
+      "optimizer_steps": 330,
+      "best_validation_recall_at_20": 0.02609375,
+      "stopped_on_patience": false
+    },
+    {
+      "shard": 4,
+      "users": 1797,
+      "epochs": 30,
+      "best_epoch": 14,
+      "optimizer_steps": 300,
+      "best_validation_recall_at_20": 0.050740063821278956,
+      "stopped_on_patience": false
+    },
+    {
+      "shard": 5,
+      "users": 1798,
+      "epochs": 30,
+      "best_epoch": 16,
+      "optimizer_steps": 420,
+      "best_validation_recall_at_20": 0.06205710725283679,
+      "stopped_on_patience": false
+    },
+    {
+      "shard": 6,
+      "users": 1806,
+      "epochs": 30,
+      "best_epoch": 20,
+      "optimizer_steps": 360,
+      "best_validation_recall_at_20": 0.06559010299137882,
+      "stopped_on_patience": false
+    },
+    {
+      "shard": 7,
+      "users": 1802,
+      "epochs": 30,
+      "best_epoch": 18,
+      "optimizer_steps": 330,
+      "best_validation_recall_at_20": 0.03985972864457763,
+      "stopped_on_patience": false
+    },
+    {
+      "shard": 8,
+      "users": 1799,
+      "epochs": 30,
+      "best_epoch": 22,
+      "optimizer_steps": 540,
+      "best_validation_recall_at_20": 0.037523397082220605,
+      "stopped_on_patience": false
+    },
+    {
+      "shard": 9,
+      "users": 1809,
+      "epochs": 30,
+      "best_epoch": 14,
+      "optimizer_steps": 330,
+      "best_validation_recall_at_20": 0.05361238147296537,
+      "stopped_on_patience": false
+    }
+  ],
+  "calibration": {
+    "svd_rank": 128,
+    "svd_weight": 0.25,
+    "calibration_users": 2048,
+    "calibration_recall_at_20": {
+      "0.0": 0.04974744832532918,
+      "0.25": 0.058301595115847184,
+      "0.5": 0.04846872958468639,
+      "0.75": 0.03957794182426973,
+      "1.0": 0.033974333193317344
+    },
+    "diffusion_weight": 0.05,
+    "diffusion_calibration_recall_at_20": {
+      "0.0": 0.058301595115847184,
+      "0.05": 0.059549424976958296,
+      "0.15": 0.0551118626924291,
+      "0.35": 0.04064491891029977,
+      "0.65": 0.01736959261983676
+    },
+    "ridge_catalog_size": 16384,
+    "ridge_regularization": 150.0,
+    "ridge_weight": 0.7,
+    "ridge_validation_recall_at_20": {
+      "0.0": 0.05954942497695828,
+      "0.15": 0.07243872344975288,
+      "0.3": 0.07933222599755227,
+      "0.5": 0.07913952928996297,
+      "0.7": 0.08001477166911161,
+      "0.85": 0.07871617605899256,
+      "0.95": 0.07297163895674637,
+      "1.0": 0.07044613982480193
+    }
+  },
+  "source_sha256": "a6948d9bede17763f4437d837ce677763fcc0e6583226034d6c240864dd1887a",
+  "split_hash": "86ed2df5c4396fc5226183403f3291485dd1ed70303687c730b594053b5c3ca4",
+  "deletion_hash": "f6cb0d3773ed017fdd153ae7aaa5f2bcfd46469c3da957647fc1f5194a089f17",
+  "social_hash": "a66c09bf01454c3ea4489961a013f137e9548f9d3f0fa5db88eeb94641807db4",
+  "fraction": 0.01,
+  "shards": 10,
+  "epochs": 30,
+  "validation_every": 2,
+  "completion": "complete"
+}

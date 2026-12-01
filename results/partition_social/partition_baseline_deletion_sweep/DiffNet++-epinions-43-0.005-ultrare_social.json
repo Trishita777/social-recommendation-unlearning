@@ -1,0 +1,248 @@
+{
+  "backbone": "DiffNet++",
+  "dataset": "epinions",
+  "seed": 43,
+  "fraction": 0.005,
+  "shards": 10,
+  "epochs": 30,
+  "aggregation_epochs": 10,
+  "validation_every": 2,
+  "split_hash": "62d5f54e81782276d6772a0a7b4c389b1df186bcc6b4316a6e76e4ee37a1eedd",
+  "deleted_users": 91,
+  "deletion_hash": "d57b6605f1c2c1ef4e835599a359b6cfd75f117873a2457ef0bb3bdf2980f90f",
+  "social_hash": "a66c09bf01454c3ea4489961a013f137e9548f9d3f0fa5db88eeb94641807db4",
+  "gpu": "NVIDIA H100 NVL",
+  "device": "cuda:0",
+  "shard_devices": [],
+  "source_sha256": "b27c339e6cc1012f29d26383fe9321bad98ffd06e816abb3d8ee156e7ff80cf3",
+  "completion": "complete",
+  "methods": {
+    "ultrare_social": {
+      "utility": {
+        "precision@10": 0.0038316970546984777,
+        "recall@10": 0.011200140434896878,
+        "map@10": 0.003772270448359081,
+        "ndcg@10": 0.007652823345739786,
+        "precision@20": 0.0033828892005609477,
+        "recall@20": 0.01963891206614136,
+        "map@20": 0.004258126555907254,
+        "ndcg@20": 0.010289679947028925,
+        "evaluated_users": 17825
+      },
+      "partition_seconds": 2.062906663864851,
+      "original_setup_seconds": 45.08347924798727,
+      "update_seconds": 54.17190648242831,
+      "test_seconds": 0.6444900669157505,
+      "peak_gpu_bytes": 1476964352,
+      "affected_shards": 10,
+      "shard_users": [
+        1821,
+        1821,
+        1820,
+        1820,
+        1820,
+        1820,
+        1820,
+        1820,
+        1820,
+        1820
+      ],
+      "original_training": [
+        {
+          "shard": 0,
+          "users": 1821,
+          "epochs": 30,
+          "best_epoch": 30,
+          "optimizer_steps": 120,
+          "best_validation_recall_at_20": 0.04882747068676716,
+          "stopped_on_patience": false
+        },
+        {
+          "shard": 1,
+          "users": 1821,
+          "epochs": 30,
+          "best_epoch": 28,
+          "optimizer_steps": 120,
+          "best_validation_recall_at_20": 0.014221525185949865,
+          "stopped_on_patience": false
+        },
+        {
+          "shard": 2,
+          "users": 1820,
+          "epochs": 30,
+          "best_epoch": 24,
+          "optimizer_steps": 120,
+          "best_validation_recall_at_20": 0.006978944878164182,
+          "stopped_on_patience": false
+        },
+        {
+          "shard": 3,
+          "users": 1820,
+          "epochs": 30,
+          "best_epoch": 30,
+          "optimizer_steps": 120,
+          "best_validation_recall_at_20": 0.027580496280610312,
+          "stopped_on_patience": false
+        },
+        {
+          "shard": 4,
+          "users": 1820,
+          "epochs": 30,
+          "best_epoch": 20,
+          "optimizer_steps": 120,
+          "best_validation_recall_at_20": 0.005531653349723417,
+          "stopped_on_patience": false
+        },
+        {
+          "shard": 5,
+          "users": 1820,
+          "epochs": 30,
+          "best_epoch": 30,
+          "optimizer_steps": 120,
+          "best_validation_recall_at_20": 0.042111280082349996,
+          "stopped_on_patience": false
+        },
+        {
+          "shard": 6,
+          "users": 1820,
+          "epochs": 24,
+          "best_epoch": 4,
+          "optimizer_steps": 96,
+          "best_validation_recall_at_20": 0.0018832391713747645,
+          "stopped_on_patience": true
+        },
+        {
+          "shard": 7,
+          "users": 1820,
+          "epochs": 30,
+          "best_epoch": 30,
+          "optimizer_steps": 120,
+          "best_validation_recall_at_20": 0.05525705231587584,
+          "stopped_on_patience": false
+        },
+        {
+          "shard": 8,
+          "users": 1820,
+          "epochs": 30,
+          "best_epoch": 26,
+          "optimizer_steps": 120,
+          "best_validation_recall_at_20": 0.007993605115907274,
+          "stopped_on_patience": false
+        },
+        {
+          "shard": 9,
+          "users": 1820,
+          "epochs": 30,
+          "best_epoch": 30,
+          "optimizer_steps": 120,
+          "best_validation_recall_at_20": 0.05160269121957074,
+          "stopped_on_patience": false
+        }
+      ],
+      "update_training": [
+        {
+          "shard": 0,
+          "users": 1811,
+          "epochs": 30,
+          "best_epoch": 30,
+          "optimizer_steps": 120,
+          "best_validation_recall_at_20": 0.049491546571838546,
+          "stopped_on_patience": false
+        },
+        {
+          "shard": 1,
+          "users": 1814,
+          "epochs": 30,
+          "best_epoch": 30,
+          "optimizer_steps": 120,
+          "best_validation_recall_at_20": 0.01583891369047619,
+          "stopped_on_patience": false
+        },
+        {
+          "shard": 2,
+          "users": 1811,
+          "epochs": 30,
+          "best_epoch": 20,
+          "optimizer_steps": 120,
+          "best_validation_recall_at_20": 0.007727056585829766,
+          "stopped_on_patience": false
+        },
+        {
+          "shard": 3,
+          "users": 1812,
+          "epochs": 30,
+          "best_epoch": 30,
+          "optimizer_steps": 120,
+          "best_validation_recall_at_20": 0.021935108712441285,
+          "stopped_on_patience": false
+        },
+        {
+          "shard": 4,
+          "users": 1818,
+          "epochs": 30,
+          "best_epoch": 28,
+          "optimizer_steps": 120,
+          "best_validation_recall_at_20": 0.004923076923076923,
+          "stopped_on_patience": false
+        },
+        {
+          "shard": 5,
+          "users": 1808,
+          "epochs": 30,
+          "best_epoch": 30,
+          "optimizer_steps": 120,
+          "best_validation_recall_at_20": 0.04359445430190847,
+          "stopped_on_patience": false
+        },
+        {
+          "shard": 6,
+          "users": 1809,
+          "epochs": 30,
+          "best_epoch": 10,
+          "optimizer_steps": 120,
+          "best_validation_recall_at_20": 0.000946969696969697,
+          "stopped_on_patience": true
+        },
+        {
+          "shard": 7,
+          "users": 1811,
+          "epochs": 30,
+          "best_epoch": 30,
+          "optimizer_steps": 120,
+          "best_validation_recall_at_20": 0.040611634361634355,
+          "stopped_on_patience": false
+        },
+        {
+          "shard": 8,
+          "users": 1804,
+          "epochs": 30,
+          "best_epoch": 30,
+          "optimizer_steps": 120,
+          "best_validation_recall_at_20": 0.008363563079403466,
+          "stopped_on_patience": false
+        },
+        {
+          "shard": 9,
+          "users": 1813,
+          "epochs": 30,
+          "best_epoch": 30,
+          "optimizer_steps": 120,
+          "best_validation_recall_at_20": 0.04868805324490945,
+          "stopped_on_patience": false
+        }
+      ],
+      "within_shard_social_edge_fraction": 0.2546546485992364
+    }
+  },
+  "backbone_source_sha256": "556e0865e85d0f810d6766c48425965b6c3188f148cfb4ae89d1b523a14a5b96",
+  "backbone_recipe": {
+    "dimension": 64,
+    "learning_rate": 0.0005,
+    "users_per_batch": 512,
+    "negative_draws": 8
+  },
+  "execution": {
+    "host": "server-2",
+    "torch_version": "2.15.0+cu132"
+  }
+}

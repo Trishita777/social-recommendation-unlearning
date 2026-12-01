@@ -1,24 +1,48 @@
-# GraphMoE SoRecRemover
+# SoRecremover
 
-This repository implements partition-based user withdrawal for social recommendation with ODSR and a paper-based reproduction of RecFlow. It includes full retraining, RecEraser-social, UltraRE-social, GraphEraser-social, GUIDE-Fast-social, the EEMU partition control, and the SoRecRemover partition and aggregation variants.
+Research code for *SoRecremover: User-Level Unlearning in Social Recommendation*. A deletion removes a user’s item interactions and social links. SoRecremover refits the affected shard models and rebuilds a shared scorer using retained interactions. The main experiments use DiffNet++ and ODSR on Epinions and Yelp2018. Douban-Book is a supplementary DiffNet++ comparison.
 
-GraphMoE refits affected experts from scratch and rebuilds the catalogs and router using retained data under the original shard assignment. A fresh partition of the retained graph can differ from that assignment.
+## Reproduce the reported results
 
-## Run an experiment
-
-Install dependencies with `python -m pip install -e .` in the release checkout. Place the Douban-Book and Yelp2018 `train.txt`, `test.txt`, and `trust.txt` or `links.txt` files from the [ODSR dataset](https://github.com/Rongfeng-Guo/ODSR-KDD-2026/tree/main/dataset) in `external/ODSR/dataset/<dataset>/`. Resolve Git LFS pointers before running.
+The repository includes the per-run records used in the paper. On a machine with Python 3.10 or later, run the following from the repository root. The GitHub Codespaces configuration installs the CPU dependencies automatically.
 
 ```bash
-python scripts/run_partition_social.py --backbone ODSR --dataset douban-book \
-  --seed 42 --device cuda:0 --fraction .01 --shards 10 --epochs 30 \
-  --validation-every 2 \
-  --methods retrain receraser_social ultrare_social grapheraser_social guide_social \
-    eemu_partition sorecremover_partition sorecremover_graph_moe \
-  --output results/douban-book-odsr-seed42.json
+python -m pip install -e '.[plots]'
+python scripts/summarize_popets_revision.py --results results/partition_social --output regenerated --plots
+python scripts/report_timing.py
 ```
 
-Run ODSR on `douban-book` and `yelp2018`. For RecFlow, use `--backbone RecFlow --dataset recflow-yelp` and the native [Yelp archive](https://github.com/HKUDS/RecDiff/blob/c73dc99858cd1e4accab44c3b25d142acfe5cb26/datasets/yelp/dataset.pkl.zip) at `external/RecFlowData/yelp.zip`. Record all three seeds (42, 43, 44). Run `python scripts/run_partition_epoch_sweep.py --help` for the resumable benchmark runner. Run GraphMoE as the sole method for ablation runs. The paired ablations use `--ablation one_hop_partition`, `--ablation user_balance_only`, and `--router-ablations`. Shard-count sensitivity runs use 10, 20, and 50 shards.
+The first script produces ranking summaries, LaTeX tables and PDF figures from the saved records. Its `partition-baseline-ratios.csv` pairs all 36 RecEraser and UltraRE deletion runs with the corresponding SoRecremover runs. The timing report prints the individual runs behind the timing comparisons, including the one-run pilot. Both commands work on CPU without downloading the datasets. See the [experiment guide](docs/EXPERIMENTS.md) and [timing protocols](docs/TIMING.md).
 
-See [the study protocol](docs/PARTITION_SOCIAL_STUDY.md) for design and experimental details and [the verified benchmark snapshot](artifacts/graph-moe-results.json) for completed runs and ablations. The planned benchmark contains 72 runs, eight additional ablation runs, and three router cases.
+## Refit a model
 
-Regenerate the tables with `python scripts/export_graph_moe_overleaf.py --allow-partial --source artifacts/graph-moe-results.json --output graph-moe-results.tex`.
+Install a CUDA-enabled PyTorch build for GPU training. Fetch the upstream ODSR data files, then verify the experiment splits and deletion requests. The download checks each file against the paper’s SHA-256 manifest.
+
+```bash
+python scripts/fetch_data.py
+python scripts/verify_popets_artifact.py
+export OPENBLAS_NUM_THREADS=4 OMP_NUM_THREADS=4 MKL_NUM_THREADS=4
+python scripts/run_partition_social.py --backbone ODSR --dataset epinions \
+  --seed 42 --device cuda:0 --fraction 0.01 --shards 10 --epochs 30 \
+  --validation-every 2 --methods sorecremover_partition_ridge \
+  --output rerun/odsr-epinions-42.json
+```
+
+## What the comparisons establish
+
+At 1% user deletion, SoRecremover has the highest mean Recall and NDCG among the evaluated partitioned methods on both primary datasets with both backbones. On Epinions, adding the shared scoring stages to UltraRE closes most of the Recall@20 gap. Rankings are close under learned and hashed user groups. The interaction-only comparisons do not establish a consistent benefit from adding social information to the partitioner.
+
+Shard reuse is compared with retraining every shard under the **original user groups and item catalog**. Both can reflect deleted records. In a six-request audit, hashing rebuilt integer user indices moved about 89.9% of retained users to a different shard on each dataset. Hashing unchanged upstream user identifiers moved none. This check measures shard membership. The paper verifies model scores and recommendations. Privacy leakage from released scores remains unmeasured. Timing ratios apply to pairs within their stated protocol.
+
+## Repository contents
+
+| Path | Contents |
+| --- | --- |
+| `scripts/` | Training, deletion, analysis and verification entry points |
+| `src/social_unlearning/` | Backbone implementation used by the runners |
+| `external/DiffNetPlus/LICENSE` | Upstream license for the DiffNet++ port |
+| `external/ODSR/` | ODSR implementation and upstream license |
+| `results/partition_social/` | Recorded benchmark, ablation, timing and verification results |
+| `DATA_SHA256SUMS` | Checksums for the nine upstream dataset files |
+
+The social-backbone experiments adapt the published partitioning methods to a common deletion protocol. The EEMU adaptation uses standard backbone training and direct score averaging. The published EEMU method uses meta-training and inference-time adaptation. For the original implementations and dataset distribution, see [RecEraser](https://github.com/chenchongthu/Recommendation-Unlearning), [UltraRE](https://github.com/ZhangYizhao/UltraRE), [EEMU](https://github.com/alshabae/EEMU), and [ODSR](https://github.com/Rongfeng-Guo/ODSR-KDD-2026).

@@ -1,0 +1,32 @@
+{
+  "backbone": "DiffNet++",
+  "dataset": "yelp2018",
+  "seed": 44,
+  "mode": "partition-variation",
+  "split_hash": "91714eec827bf0f81e2566e55b21bbf776484e33a8712a462139fdbeb7306307",
+  "social_hash": "bf24881d35b20685ade7b4eeb8b1fcee1cdd7c1874a99be3d58306b4b5a227b5",
+  "deletion_hash": "66e36b1aef528ed592bb01bc93059579a6ffc329ee62e242235619193e82b4b7",
+  "host": "server-1",
+  "torch_version": "2.13.0+cu130",
+  "gpu": null,
+  "visible_devices": null,
+  "reassigned_fraction": 0.3789485261768588,
+  "same_graph_restarts": [
+    {
+      "seed": 1044,
+      "reassigned_fraction": 0.40519137703475583
+    },
+    {
+      "seed": 2044,
+      "reassigned_fraction": 0.4197536295644523
+    },
+    {
+      "seed": 3044,
+      "reassigned_fraction": 0.23675758908930933
+    },
+    {
+      "seed": 4044,
+      "reassigned_fraction": 0.41319841619005715
+    }
+  ]
+}

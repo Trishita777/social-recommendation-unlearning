@@ -1,0 +1,144 @@
+{
+  "backbone": "ODSR",
+  "dataset": "yelp2018",
+  "seed": 44,
+  "method": "sorecremover_partition_diffusion",
+  "utility": {
+    "precision@10": 0.02086275544996573,
+    "recall@10": 0.04185653055411247,
+    "map@10": 0.017225688039664604,
+    "ndcg@10": 0.0361828070865689,
+    "precision@20": 0.017216612771948057,
+    "recall@20": 0.06811434921071789,
+    "map@20": 0.018835533162769914,
+    "ndcg@20": 0.045570130722006705,
+    "evaluated_users": 45459
+  },
+  "update_seconds": 262.14066627499415,
+  "expert_refit_seconds": 256.69177909899736,
+  "scorer_rebuild_seconds": 5.448887175996788,
+  "test_seconds": 6.646444423007779,
+  "peak_gpu_bytes": 993510912,
+  "affected_shards": 10,
+  "update_training": [
+    {
+      "shard": 0,
+      "users": 4547,
+      "epochs": 30,
+      "best_epoch": 14,
+      "optimizer_steps": 990,
+      "best_validation_recall_at_20": 0.201835160258239,
+      "stopped_on_patience": false
+    },
+    {
+      "shard": 1,
+      "users": 4554,
+      "epochs": 30,
+      "best_epoch": 10,
+      "optimizer_steps": 1170,
+      "best_validation_recall_at_20": 0.08960410239135722,
+      "stopped_on_patience": true
+    },
+    {
+      "shard": 2,
+      "users": 4556,
+      "epochs": 30,
+      "best_epoch": 12,
+      "optimizer_steps": 1290,
+      "best_validation_recall_at_20": 0.08104090693855366,
+      "stopped_on_patience": false
+    },
+    {
+      "shard": 3,
+      "users": 4541,
+      "epochs": 30,
+      "best_epoch": 16,
+      "optimizer_steps": 1530,
+      "best_validation_recall_at_20": 0.09282401913242469,
+      "stopped_on_patience": false
+    },
+    {
+      "shard": 4,
+      "users": 4532,
+      "epochs": 30,
+      "best_epoch": 12,
+      "optimizer_steps": 810,
+      "best_validation_recall_at_20": 0.07837525924868166,
+      "stopped_on_patience": false
+    },
+    {
+      "shard": 5,
+      "users": 4548,
+      "epochs": 30,
+      "best_epoch": 12,
+      "optimizer_steps": 1200,
+      "best_validation_recall_at_20": 0.13365330865292116,
+      "stopped_on_patience": false
+    },
+    {
+      "shard": 6,
+      "users": 4540,
+      "epochs": 28,
+      "best_epoch": 8,
+      "optimizer_steps": 1092,
+      "best_validation_recall_at_20": 0.09165856946554393,
+      "stopped_on_patience": true
+    },
+    {
+      "shard": 7,
+      "users": 4550,
+      "epochs": 26,
+      "best_epoch": 6,
+      "optimizer_steps": 1170,
+      "best_validation_recall_at_20": 0.09640555948554948,
+      "stopped_on_patience": true
+    },
+    {
+      "shard": 8,
+      "users": 4554,
+      "epochs": 30,
+      "best_epoch": 12,
+      "optimizer_steps": 1710,
+      "best_validation_recall_at_20": 0.10391359466184104,
+      "stopped_on_patience": false
+    },
+    {
+      "shard": 9,
+      "users": 4538,
+      "epochs": 30,
+      "best_epoch": 16,
+      "optimizer_steps": 1230,
+      "best_validation_recall_at_20": 0.17529973989345693,
+      "stopped_on_patience": false
+    }
+  ],
+  "calibration": {
+    "svd_rank": 128,
+    "svd_weight": 0.0,
+    "calibration_users": 2048,
+    "calibration_recall_at_20": {
+      "0.0": 0.11187849145420813,
+      "0.25": 0.10269553144727352,
+      "0.5": 0.08958932841402545,
+      "0.75": 0.07939602397849042,
+      "1.0": 0.07340004421780916
+    },
+    "diffusion_weight": 0.05,
+    "diffusion_calibration_recall_at_20": {
+      "0.0": 0.11187849145420813,
+      "0.05": 0.11610547214782772,
+      "0.15": 0.11549632875088561,
+      "0.35": 0.09096991928795273,
+      "0.65": 0.07221836828542515
+    }
+  },
+  "source_sha256": "a6d12af49fc1fd7d6f0027db0b5fb1de027ee51f53cac6db7cec35294bc04621",
+  "split_hash": "91714eec827bf0f81e2566e55b21bbf776484e33a8712a462139fdbeb7306307",
+  "deletion_hash": "66e36b1aef528ed592bb01bc93059579a6ffc329ee62e242235619193e82b4b7",
+  "social_hash": "bf24881d35b20685ade7b4eeb8b1fcee1cdd7c1874a99be3d58306b4b5a227b5",
+  "fraction": 0.01,
+  "shards": 10,
+  "epochs": 30,
+  "validation_every": 2,
+  "completion": "complete"
+}

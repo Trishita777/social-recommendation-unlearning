@@ -1,0 +1,24 @@
+{
+  "backbone": "DiffNet++",
+  "dataset": "epinions",
+  "seed": 42,
+  "mode": "neighbor-ranking",
+  "split_hash": "86ed2df5c4396fc5226183403f3291485dd1ed70303687c730b594053b5c3ca4",
+  "social_hash": "a66c09bf01454c3ea4489961a013f137e9548f9d3f0fa5db88eeb94641807db4",
+  "deletion_hash": "f6cb0d3773ed017fdd153ae7aaa5f2bcfd46469c3da957647fc1f5194a089f17",
+  "host": "server-1",
+  "torch_version": "2.13.0+cu130",
+  "gpu": "NVIDIA H100 NVL",
+  "visible_devices": "1",
+  "reassigned_fraction": 0.3347946725860156,
+  "former_neighbors": {
+    "users": 3863,
+    "mean_top20_overlap": 0.8739580636810768,
+    "identical_ordered_top20": 0.0005177323323841574
+  },
+  "other_retained": {
+    "users": 14157,
+    "mean_top20_overlap": 0.8660450660450659,
+    "identical_ordered_top20": 0.0
+  }
+}

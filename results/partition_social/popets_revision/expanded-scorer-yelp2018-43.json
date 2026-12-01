@@ -1,0 +1,38 @@
+{
+  "backbone": "DiffNet++",
+  "dataset": "yelp2018",
+  "seed": 43,
+  "learning_rate": 0.004,
+  "split_hash": "2785ce5bf84f074b122d6162f9092b81fa13edfab2e3c2e492b566f985145919",
+  "social_hash": "bf24881d35b20685ade7b4eeb8b1fcee1cdd7c1874a99be3d58306b4b5a227b5",
+  "deletion_hash": "d38cddd23cecff2e49725470f1c99b7173255253360081fb1340cfa69fe69e3b",
+  "training": {
+    "epochs": 30,
+    "best_epoch": 30,
+    "optimizer_steps": 2670,
+    "best_validation_recall_at_20": 0.08796788849049222,
+    "stopped_on_patience": false
+  },
+  "native": {
+    "precision@10": 0.016269605578655144,
+    "recall@10": 0.03324293439968819,
+    "map@10": 0.01243996257836355,
+    "ndcg@10": 0.027487629129619502,
+    "precision@20": 0.01398732924173409,
+    "recall@20": 0.05667186493304052,
+    "map@20": 0.013861464583522482,
+    "ndcg@20": 0.03595773172897303,
+    "evaluated_users": 45459
+  },
+  "retained_scorer": {
+    "precision@10": 0.021861457577160327,
+    "recall@10": 0.04451807733239749,
+    "map@10": 0.017955375151201835,
+    "ndcg@10": 0.03794429833777495,
+    "precision@20": 0.017887547020389673,
+    "recall@20": 0.0717868186075451,
+    "map@20": 0.019609001721748377,
+    "ndcg@20": 0.04768564757951153,
+    "evaluated_users": 45459
+  }
+}

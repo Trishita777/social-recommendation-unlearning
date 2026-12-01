@@ -1,0 +1,22 @@
+{
+  "backbone": "DiffNet++",
+  "dataset": "epinions",
+  "seed": 42,
+  "mode": "assignment-payoff",
+  "split_hash": "86ed2df5c4396fc5226183403f3291485dd1ed70303687c730b594053b5c3ca4",
+  "social_hash": "a66c09bf01454c3ea4489961a013f137e9548f9d3f0fa5db88eeb94641807db4",
+  "deletion_hash": "f6cb0d3773ed017fdd153ae7aaa5f2bcfd46469c3da957647fc1f5194a089f17",
+  "host": "server-1",
+  "torch_version": "2.13.0+cu130",
+  "gpu": null,
+  "visible_devices": null,
+  "retained_social_pairs": 291190,
+  "social_assignment": {
+    "within_shard_pairs": 87464,
+    "affected_shards": 10
+  },
+  "hash_assignment": {
+    "within_shard_pairs": 29046,
+    "affected_shards": 10
+  }
+}
