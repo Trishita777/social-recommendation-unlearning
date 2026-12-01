@@ -2,6 +2,8 @@
 
 The primary benchmark crosses two backbones (DiffNet++ and ODSR), two datasets (Epinions and Yelp2018), and seeds 42, 43 and 44. Each 1% request removes the selected users, their item interactions and their incident social links. The main shard configuration has ten shards. The reported rankings use held-out test interactions for retained users. Score blending and checkpoint selection use validation data.
 
+The result exporter writes the paper’s two-column Table 1 to `regenerated/main-benchmark-table.tex`. It also writes the main Results section’s ablation table to `regenerated/main-ablation-table.tex`. Both use the same per-seed records as the CSV summaries.
+
 ## Which command reproduces which comparison?
 
 Run each script from the repository root. The `--help` output gives the full argument list. Place new runs in `rerun/` so they remain separate from the saved evidence under `results/partition_social/`.
@@ -19,6 +21,8 @@ Run each script from the repository root. The `--help` output gives the full arg
 | Sequential versus two-worker shard retraining; validation/test cohort comparison | `run_popets_parallel.py`; `profile_popets_validation.py` | `popets_revision/` |
 
 ### Benchmark and ablations
+
+The component study removes catalog pooling, low-rank scoring, diffusion and ridge one at a time. Each comparison reuses the full scorer’s shard models and recalibrates the remaining scores. The partition study instead refits models with interaction-only groups, 20 shards or 50 shards. All seven variants have three paired seeds in each of the four backbone–dataset settings. The main table gives the changes in Recall@20 in percentage points. The companion `component-and-partition-ablation.csv` gives Recall, NDCG, refit counts and sample standard deviations. The interaction-only variant removes both social terms together. The study fixes λ at 0.5 for the learned partitioner.
 
 For the adapted baselines, use `--methods receraser_social ultrare_social grapheraser_social guide_social eemu_partition`. The method identifiers for the full method and its no-ridge variant are `sorecremover_partition_ridge` and `sorecremover_partition_diffusion`. The ODSR benchmark uses the backbone’s native scores for Retrain. The DiffNet++ benchmark uses the retained scorer on the validation-selected Retrain checkpoint. Rerun that reference with `run_diffnet_scorer_audit.py`, using the 30-epoch results at a learning rate of 0.002. Calling the general runner with `--methods retrain` for DiffNet++ produces the native-score comparison at its default learning rate of 0.0005.
 

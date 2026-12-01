@@ -19,6 +19,16 @@ METHODS = {
     "EEMU adaptation": "eemu_partition",
     "SoRecremover": "sorecremover_partition_ridge",
 }
+ABLATION_VARIANTS = {
+    "full": "Full (10 shards)",
+    "without_catalog_pooling": "Without pooling",
+    "without_low_rank": "Without low-rank",
+    "without_diffusion": "Without diffusion",
+    "without_ridge": "Without ridge",
+    "without_social_partition": "Interaction only",
+    "shards20": "20 shards",
+    "shards50": "50 shards",
+}
 PAIR_FIELDS = ("dataset", "backbone", "seed", "fraction", "split_hash", "social_hash", "deletion_hash")
 
 
@@ -96,11 +106,17 @@ def ablation_results(root, output):
                 source = read(root / "sorecremover_component_ablation" / name)
                 local = read(root / "sorecremover_component_ablation_local" / name) if ds == "epinions" else source
                 check_pair(source, local)
-                for variant in dict.fromkeys([*source["variants"], *local["variants"]]):
+                if (source["dataset"], source["backbone"], source["seed"], source["fraction"]) != (ds, backbone, seed, .01):
+                    raise ValueError(f"Unexpected ablation setting in {name}")
+                for variant in ABLATION_VARIANTS:
                     # Separate Epinions runs provide the partition and shard-count ablations.
-                    experiment = local if variant in ("without_social_partition", "shards20", "shards50") else source
+                    changes_partition = variant in ("without_social_partition", "shards20", "shards50")
+                    experiment = local if changes_partition else source
                     trial = experiment["variants"][variant]
-                    base = experiment["variants"]["full"]["utility"]
+                    reference = experiment["variants"]["full"]
+                    if not changes_partition and any(trial[k] != reference[k] for k in ("assignment_hash", "training")):
+                        raise ValueError(f"Shard mapping or training differs for {variant} in {name}")
+                    base = reference["utility"]
                     rows.append({**key, "variant": variant, "shards": trial["shards"],
                                  "refitted_shards": trial["refitted_shards"],
                                  **{m: trial["utility"][m] for m in METRICS},
@@ -115,9 +131,10 @@ def ablation_results(root, output):
     write_csv(output, "component-and-partition-ablation-runs.csv", rows)
     write_csv(output, "cross-shard-edge-runs.csv", edges)
     fields = ("dataset", "backbone", "variant")
-    write_csv(output, "component-and-partition-ablation.csv", summarize_paired(rows, fields,
-              ("refitted_shards", *METRICS, *(f"delta_{m}" for m in METRICS))))
+    summary = summarize_paired(rows, fields, ("refitted_shards", *METRICS, *(f"delta_{m}" for m in METRICS)))
+    write_csv(output, "component-and-partition-ablation.csv", summary)
     write_csv(output, "cross-shard-edge.csv", summarize_paired(edges, fields, METRICS))
+    return summary
 
 
 def summarize_paired(rows, fields, measurements):

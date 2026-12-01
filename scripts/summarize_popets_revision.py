@@ -8,7 +8,10 @@ from itertools import groupby
 from math import prod, sqrt
 from statistics import mean, stdev
 
-from benchmark_results import ablation_results, deletion_results, primary_results, ridge_run, scorer_results, write_csv
+from benchmark_results import (
+    ABLATION_VARIANTS, METRICS, METHODS, ablation_results, deletion_results,
+    primary_results, ridge_run, scorer_results, write_csv,
+)
 from run_partition_deletion_sweep import comparison_rows
 
 SEEDS = (42, 43, 44)
@@ -59,13 +62,13 @@ def scientific(value):
     return "$" + rf"{mantissa}\times 10^{{{int(exponent)}}}" + "$"
 
 
-def table(output, name, label, caption, header, rows, alignment, wide=True):
+def table(output, name, label, caption, header, rows, alignment, wide=True, group_first=False):
     float_name, size = ("table*", r"\textwidth") if wide else ("table", r"\columnwidth")
     lines = [rf"\begin{{{float_name}}}[t]", r"\centering\small\setlength{\tabcolsep}{3pt}",
              rf"\caption{{{caption}}}\label{{{label}}}",
              rf"\begin{{tabular*}}{{{size}}}{{@{{\extracolsep{{\fill}}}}{alignment}@{{}}}}",
              r"\toprule", header + r" \\", r"\midrule"]
-    if header.startswith(("Dataset &", "Backbone &")):
+    if group_first or header.startswith(("Dataset &", "Backbone &")):
         groups = [(key, list(group)) for key, group in groupby(rows, key=lambda row: row[0])]
         for index, (group_name, group) in enumerate(groups):
             if index:
@@ -78,6 +81,55 @@ def table(output, name, label, caption, header, rows, alignment, wide=True):
         lines.extend(" & ".join(row) + r" \\" for row in rows)
     lines += [r"\bottomrule", r"\end{tabular*}", rf"\end{{{float_name}}}"]
     (output / name).write_text("\n".join(lines) + "\n")
+
+
+def main_ranking_table(groups, output):
+    rows = []
+    for index, backbone in enumerate(BACKBONES):
+        start = index * len(METRICS)
+        scores = {method: [value for dataset in DATASETS.values()
+                           for value in groups[dataset][method][start:start + len(METRICS)]]
+                  for method in METHODS}
+        partitioned = [values for method, values in scores.items() if method != "Retrain"]
+        best = [max(column) for column in zip(*partitioned, strict=True)]
+        for method, values in scores.items():
+            cells = []
+            for value, winner in zip(values, best, strict=True):
+                cell = f"{value:.5f}"
+                if method == "Retrain":
+                    cell = rf"\underline{{{cell}}}"
+                elif value == winner:
+                    cell = rf"\textbf{{{cell}}}"
+                cells.append(cell)
+            rows.append([backbone, method, *cells])
+    header = "\n".join([
+        r"\multirow{3}{*}{Backbone} & \multirow{3}{*}{Method} & \multicolumn{4}{c}{Epinions} & \multicolumn{4}{c}{Yelp2018} \\",
+        r"\cmidrule(lr){3-6}\cmidrule(lr){7-10}",
+        r" & & \multicolumn{2}{c}{Recall} & \multicolumn{2}{c}{NDCG} & \multicolumn{2}{c}{Recall} & \multicolumn{2}{c}{NDCG} \\",
+        r"\cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(lr){7-8}\cmidrule(lr){9-10}",
+        r" & & @10 & @20 & @10 & @20 & @10 & @20 & @10 & @20",
+    ])
+    table(output, "main-benchmark-table.tex", "tab:benchmark-utility",
+          r"Full-catalog ranking for retained users after 1\% user deletion. Values are means over three seeds. "
+          r"Bold marks the best partitioned method for each backbone, dataset and metric. "
+          r"Underlined values give the gold standard, Retrain.",
+          header, rows, "llrrrrrrrr", group_first=True)
+
+
+def main_ablation_table(summary, output):
+    means = {(row["dataset"], row["backbone"], row["variant"], row["metric"]): row["mean"] for row in summary}
+    rows = []
+    for variant, label in ABLATION_VARIANTS.items():
+        metric, fmt = ("recall@20", ".3f") if variant == "full" else ("delta_recall@20", "+.3f")
+        cells = [f"${100 * means[ds, backbone, variant, metric]:{fmt}}$"
+                 for ds in DATASETS for backbone in BACKBONES]
+        rows.append([label, *cells])
+    header = "\n".join([r"\multirow{2}{*}{Variant} & \multicolumn{2}{c}{Epinions} & \multicolumn{2}{c}{Yelp2018} \\",
+                        r"\cmidrule(lr){2-3}\cmidrule(lr){4-5}", r" & DiffNet++ & ODSR & DiffNet++ & ODSR"])
+    table(output, "main-ablation-table.tex", "tab:ablation-overview",
+          r"Ablations at 1\% user deletion. Full gives mean Recall@20 (\%). Each other row gives the "
+          r"mean paired change from Full in percentage points over the same three seeds. "
+          r"Negative values indicate lower recall.", header, rows, "lrrrr", wide=False)
 
 
 def intervals(root, output):
@@ -790,7 +842,8 @@ if __name__ == "__main__":
                     numerical_checks, ridge_audit, learning_rates, expanded_grid_scoring):
         summary(args.results, args.output)
     ranking = primary_results(args.results, args.output)
-    ablation_results(args.results, args.output)
+    main_ranking_table(ranking, args.output)
+    main_ablation_table(ablation_results(args.results, args.output), args.output)
     scorer_results(args.results, args.output)
     deletion_results(args.results, args.output)
     baseline_rows = comparison_rows(args.results / "partition_baseline_deletion_sweep",
