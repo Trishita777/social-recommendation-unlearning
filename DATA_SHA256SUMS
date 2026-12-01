@@ -4,6 +4,3 @@
 940a4407e41a39a42dfbe400c3fba8ec511db9d8dd193a15b1ca7e8d44235a4c  external/ODSR/dataset/yelp2018/train.txt
 88c70e00b133c17ad1276ab650abf5ca490f3b63e7aff8c8223f6e5bbd47369c  external/ODSR/dataset/yelp2018/test.txt
 bbef012fabae84b528241b0cb8d86a868b400753516df022d76fd179a21c0bc0  external/ODSR/dataset/yelp2018/trust.txt
-10d1ae2e4666610af71a1b4d6af4e39d592906cd2c735b10e092e65966e1e31e  external/ODSR/dataset/douban-book/train.txt
-0594b8520d9bb30d9e8b1ef10d7a17b95dab2d7e007322d7a240895c0dd6d067  external/ODSR/dataset/douban-book/test.txt
-feaf07d2cd3c6b03fdfa4e0f0fd21b34ff8fbb21d8d1efaf0149c4e72c87afa3  external/ODSR/dataset/douban-book/trust.txt

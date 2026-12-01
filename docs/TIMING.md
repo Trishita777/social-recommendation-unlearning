@@ -19,6 +19,8 @@ All times are elapsed seconds. A pair uses the same dataset, split, deleted user
 
 ## Reproduce from the bundled records
 
+Table 4 reports all 12 seed-level pairs from the uniform 1% sweep on Epinions and Yelp2018. For each backbone and dataset, the mean ratio is the average of the three SoRecremover/Retrain time ratios computed before rounding. [Table 4 data](../results/paper/main-timing.csv)
+
 From the repository root, run `python scripts/report_timing.py`. It uses the Python standard library, prints individual times and means, and verifies split, social and deletion hashes where those fields apply. The single-shard comparison uses distinct deletion sets of the same size. No model training or additional downloads are required.
 
 The paths below are relative to `results/partition_social/`.

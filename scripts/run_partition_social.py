@@ -1042,7 +1042,6 @@ def run_benchmark(args, workers, *, raw=None, original_partitions=None):
     dataset_config = {
         'epinions': dict(eps=.46, ssl_reg=.18, dropout=.14),
         'yelp2018': dict(eps=.54, ssl_reg=.43, dropout=.17),
-        'douban-book': dict(eps=.57, ssl_reg=.58, dropout=.01),
     }
     cfg = dict(seed=args.seed, lr=.001, emb_size=64, n_layer=3, tau=.2, reg=0.,
                batch_size=2048, **(dataset_config[args.dataset] if args.backbone == 'ODSR' else {}))
@@ -1155,7 +1154,7 @@ def run_benchmark(args, workers, *, raw=None, original_partitions=None):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--backbone', choices=['ODSR', 'DiffNet++'], default='ODSR')
-    parser.add_argument('--dataset', choices=['epinions', 'yelp2018', 'douban-book'], required=True)
+    parser.add_argument('--dataset', choices=['epinions', 'yelp2018'], required=True)
     parser.add_argument('--seed', type=int, default=42)
     parser.add_argument('--device', default='cuda:0')
     parser.add_argument('--shard-devices', nargs='+', default=[], metavar='CUDA_DEVICE',

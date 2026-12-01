@@ -51,7 +51,7 @@ def ridge_run(root, backbone, dataset, seed):
 
 def write_csv(output, name, rows):
     with (output / name).open("w", newline="") as stream:
-        writer = csv.DictWriter(stream, fieldnames=rows[0])
+        writer = csv.DictWriter(stream, fieldnames=rows[0], lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
 
@@ -215,12 +215,16 @@ def deletion_results(root, output):
                     trial = read(root / "owner_ridge_deletion_sweep" / f"{backbone}-{ds}-{seed}-{rate:g}.json")
                     if (trial["seed"], trial["fraction"], trial["dataset"], trial["backbone"]) != (seed, rate, ds, backbone):
                         raise ValueError("Deletion sweep record differs from the requested configuration")
+                    if trial["completion"] != "complete" or min(trial["retrain_seconds"], trial["ridge_seconds"]) <= 0:
+                        raise ValueError(f"Incomplete or invalid timing pair for {backbone}/{ds}/{seed} at {rate}")
                     row = {"dataset": ds, "backbone": backbone, "seed": seed, "fraction": rate,
                            "refitted_shards": trial["refitted_shards"]}
                     for method in ("ridge", "retrain"):
                         row[f"{method}_seconds"] = trial[f"{method}_seconds"]
                         row.update({f"{method}_{m}": trial[method][m] for m in METRICS})
+                    row["time_ratio"] = row["ridge_seconds"] / row["retrain_seconds"]
                     rows.append(row)
     group_fields = ("dataset", "backbone", "fraction")
     write_csv(output, "user-deletion-ratios.csv", summarize_paired(rows, group_fields,
               [k for k in rows[0] if k not in (*group_fields, "seed")]))
+    return rows

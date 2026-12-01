@@ -1,4 +1,4 @@
-"""Download the three paper datasets from the pinned ODSR release."""
+"""Download Epinions and Yelp2018 from the pinned ODSR release."""
 
 import argparse
 import hashlib
@@ -11,7 +11,7 @@ from urllib.request import Request, urlopen
 ROOT = Path(__file__).resolve().parents[1]
 REVISION = "5acd95a97afdc2d2a19536a3ccf41086d3b03c05"
 SOURCE = f"https://media.githubusercontent.com/media/Rongfeng-Guo/ODSR-KDD-2026/{REVISION}/dataset"
-DATASETS = ("epinions", "yelp2018", "douban-book")
+DATASETS = ("epinions", "yelp2018")
 
 
 def checksum(path):
